@@ -9,12 +9,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
-import ufjf.dcc025.hospital.outros.Cpf;
-import ufjf.dcc025.hospital.outros.Email;
-import ufjf.dcc025.hospital.servicos_hospital.documento_medico.Atestado;
-import ufjf.dcc025.hospital.usuarios.medico.Especialidade;
-import ufjf.dcc025.hospital.usuarios.medico.Medico;
-import ufjf.dcc025.hospital.usuarios.paciente.Paciente;
+import ufjf.dcc025.hospital.domain.value.Cpf;
+import ufjf.dcc025.hospital.domain.value.Email;
+import ufjf.dcc025.hospital.domain.documento.Atestado;
+import ufjf.dcc025.hospital.domain.usuario.Especialidade;
+import ufjf.dcc025.hospital.domain.usuario.Medico;
+import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
 public class AtestadoTest {
     
