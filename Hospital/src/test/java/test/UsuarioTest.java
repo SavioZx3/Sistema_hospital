@@ -47,7 +47,7 @@ public class UsuarioTest {
         
         Assertions.assertEquals(nomePadrao, p.getNome());
         Assertions.assertEquals("12345678900", p.getCpf());
-        Assertions.assertEquals(emailPadrao, p.getEmail());
+        Assertions.assertEquals(emailPadrao, p.getEnderecoEmail());
         Assertions.assertEquals("PACIENTE", p.getTipo());
         
         // Verifica se o endereço contém a cidade esperada
