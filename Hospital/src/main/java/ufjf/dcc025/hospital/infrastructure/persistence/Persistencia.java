@@ -92,32 +92,32 @@ public class Persistencia {
 
         try (FileReader reader = new FileReader(arquivo)) {
 
-            HospitalData dadosCarregados = gson.fromJson(reader, HospitalData.class);
+                HospitalData dadosCarregados = gson.fromJson(reader, HospitalData.class);
 
-            // Reconstruir primeiro as consultas da agenda, usadas no atendimento.
-            for (Medico m : dadosCarregados.getMedicos()) {
-                if (m.getAgenda() != null) {
-                    m.getAgenda().setMedico(m);
-                    for (Consulta c : m.getAgenda().getConsultas()) {
-                        c.reconstruirReferencias(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
+                if (dadosCarregados == null) {
+                        HospitalData dadosDefault = HospitalData.criarComDadosDefault();
+                        salvar(dadosDefault, caminho);
+                        return dadosDefault;
+                }
+
+                // Reconstruir primeiro as consultas da agenda, usadas no atendimento.
+                for (Medico m : dadosCarregados.getMedicos()) {
+                        if (m.getAgenda() != null) {
+                            m.getAgenda().setMedico(m);
+                            for (Consulta c : m.getAgenda().getConsultas()) {
+                                c.reconstruirReferencias(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
+                            }
+                        }
+                }
+        
+                dadosCarregados.getConsultas().replaceAll(c -> reconciliarConsulta(c, dadosCarregados));
+        
+                for (Paciente p : dadosCarregados.getPacientes()) {
+                        if (p.getHistorico() != null) {
+                            p.getHistorico().reconstruirConsultas(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
+                        }
                     }
-                }
-            }
-
-            dadosCarregados.getConsultas().replaceAll(c -> reconciliarConsulta(c, dadosCarregados));
-
-            for (Paciente p : dadosCarregados.getPacientes()) {
-                if (p.getHistorico() != null) {
-                    p.getHistorico().reconstruirConsultas(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
-                }
-            }
-
-            if (dadosCarregados == null) {
-                HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-                salvar(dadosDefault, caminho);
-                return dadosDefault;
-            }
-            return dadosCarregados;
+                    return dadosCarregados;
         } catch (IOException | JsonParseException e) {
             // Em caso de erro de leitura ou JSON inválido, retorna dados default
             HospitalData dadosDefault = HospitalData.criarComDadosDefault();
