@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -191,6 +192,8 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
             assertSame(pacienteCarregado, documento.getPaciente());
         }
 
+        String historicoRetomado = pacienteCarregado.getHistorico().toString();
+
         recarregado.iniciarAtendimento(retomada);
         assertThrows(IllegalStateException.class, () -> recarregado.emitirReceita(retomada));
         assertThrows(IllegalStateException.class, () -> recarregado.emitirAtestado(retomada, 3));
@@ -209,6 +212,26 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
             assertSame(dono, documento.getPaciente());
             assertSame(concluido.getMedicos().get(0), documento.getMedico());
         }
+
+        String historicoConcluido = dono.getHistorico().toString();
+        String dataEmissao = historica.getExame().getDataEmissao()
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+
+        assertAll(
+                () -> assertTrue(historicoRetomado.contains("--- EXAMES ---")),
+                () -> assertTrue(historicoRetomado.contains("LAUDO DE EXAME")),
+                () -> assertTrue(historicoConcluido.contains("--- CONSULTAS REALIZADAS ---")),
+                () -> assertTrue(historicoConcluido.contains("Status: REALIZADA")),
+                () -> assertTrue(historicoConcluido.contains("--- ATESTADOS ---")),
+                () -> assertTrue(historicoConcluido.contains("Dias: 2")),
+                () -> assertTrue(historicoConcluido.contains("--- RECEITAS ---")),
+                () -> assertTrue(historicoConcluido.contains("--- EXAMES ---")),
+                () -> assertTrue(historicoConcluido.contains("LAUDO DE EXAME")),
+                () -> assertTrue(historicoConcluido.contains("PACIENTE: " + dono.getNome())),
+                () -> assertTrue(historicoConcluido.contains("MÉDICO RESPONSAVEL: " + medicoCarregado.getNome())),
+                () -> assertTrue(historicoConcluido.contains("DATA: " + dataEmissao)),
+                () -> assertTrue(historicoConcluido.contains("EXAME: SANGUE")),
+                () -> assertTrue(historicoConcluido.contains("HEMOGLOBINA: 14 g/dL")));
     }
 
     @Test
