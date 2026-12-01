@@ -31,6 +31,12 @@ public class DisponibilidadeDiaSemana {
         if (duracaoConsulta == null || duracaoConsulta.isZero() || duracaoConsulta.isNegative())
             throw new DadosInvalidosException("Duração da consulta inválida.");
 
+        if (duracaoConsulta.compareTo(Duration.ofMinutes(10)) < 0)
+            throw new DadosInvalidosException("A duração mínima da consulta é de 10 minutos.");
+
+        if (duracaoConsulta.getSeconds() % 60 != 0 || duracaoConsulta.getNano() != 0)
+            throw new DadosInvalidosException("A duração da consulta deve ser expressa em minutos inteiros.");
+
         if (duracaoConsulta.compareTo(Duration.between(horarioInicio, horarioFim)) > 0)
             throw new DadosInvalidosException("Duração da consulta maior que o período disponível.");
 
