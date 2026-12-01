@@ -328,6 +328,15 @@ public class HospitalFacade {
 
     // ========================== CANCELAMENTO ==========================
     public void cancelarAgendamento(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        if (!consulta.isAgendada()) {
+            throw new IllegalStateException("Só cancela se estiver agendada.");
+        }
+        validarPacienteGerenciado(consulta.getPaciente());
+        if (!dados.getConsultas().contains(consulta)) {
+            throw new DadosInvalidosException("Agendamento não registrado no hospital.");
+        }
+
         consulta.getMedico().getAgenda().cancelarConsultaNaAgenda(consulta);
         dados.getConsultas().remove(consulta);
 

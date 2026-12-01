@@ -121,10 +121,126 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         rejeitaAgendamento(outroPaciente, medico, consulta);
     }
 
+    @Test
+    void rejeitaCancelamentoComConsultaNula() throws IOException {
+        rejeitaCancelamento(DadosInvalidosException.class, null);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaDeMedicoExterno() throws IOException {
+        Consulta externa = horarioNaAgenda(outroMedico("90000000098"));
+        externa.agendar(paciente);
+
+        rejeitaCancelamento(DadosInvalidosException.class, externa);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaDeOutraInstanciaDoMesmoHospital() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        HospitalFacade outraInstancia = new HospitalFacade(arquivo);
+        Consulta externa = outraInstancia.getConsultas().get(0);
+
+        rejeitaCancelamento(DadosInvalidosException.class, externa);
+
+        assertEquals(List.of(externa), outraInstancia.getConsultas());
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaForaDaAgenda() throws IOException {
+        Consulta foraDaAgenda = criarConsulta(12);
+        foraDaAgenda.agendar(paciente);
+
+        rejeitaCancelamento(DadosInvalidosException.class, foraDaAgenda);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaAgendadaApenasNoDominio() throws IOException {
+        consulta.agendar(paciente);
+
+        rejeitaCancelamento(DadosInvalidosException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoRegistradoComPacienteExternoDeMesmoCpf() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        Paciente externo = pacienteExterno(paciente.getCpf());
+        consulta.reconstruirReferencias(List.of(medico), List.of(externo));
+
+        rejeitaCancelamento(DadosInvalidosException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoRegistradoSemPacienteAssociado() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        consulta.reconstruirReferencias(List.of(medico), List.of());
+
+        rejeitaCancelamento(DadosInvalidosException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaDisponivel() throws IOException {
+        rejeitaCancelamento(IllegalStateException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaEmAndamento() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        consulta.marcarInicioConsulta();
+
+        rejeitaCancelamento(IllegalStateException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaRealizada() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        consulta.marcarInicioConsulta();
+        consulta.marcarConcluida();
+
+        rejeitaCancelamento(IllegalStateException.class, consulta);
+    }
+
+    @Test
+    void rejeitaCancelamentoDeConsultaComFalta() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        consulta.registrarFalta();
+
+        rejeitaCancelamento(IllegalStateException.class, consulta);
+    }
+
+    @Test
+    void cancelaEPersisteAgendamentoDeMedicoInativo() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        medico.desativar();
+        medico.getAgenda().consumirNotificacoes();
+        int gravacoesAntes = hospital.gravacoes;
+
+        hospital.cancelarAgendamento(consulta);
+
+        assertEquals(StatusConsulta.DISPONIVEL, consulta.getStatus());
+        assertNull(consulta.getPaciente());
+        assertEquals(List.of(consulta), medico.getAgenda().getConsultas());
+        assertTrue(hospital.getConsultas().isEmpty());
+        assertTrue(paciente.getHistorico().getConsultas().isEmpty());
+        assertEquals(List.of("Atenção: Algumas consultas foram canceladas."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(gravacoesAntes + 1, hospital.gravacoes);
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        Medico recarregadoMedico = recarregado.buscarMedicoPorCpf(medico.getCpf());
+        Consulta horario = recarregadoMedico.getAgenda().getConsultas().get(0);
+        assertFalse(recarregadoMedico.isAtivo());
+        assertTrue(horario.isDisponivel());
+        assertNull(horario.getPaciente());
+        assertTrue(recarregado.getConsultas().isEmpty());
+    }
+
     private DadosInvalidosException rejeitaAgendamento(Paciente candidato, Medico informado, Consulta alvo)
             throws IOException {
         return verificarRejeicao(DadosInvalidosException.class,
                 () -> hospital.agendarConsultaNaAgenda(candidato, informado, alvo), alvo, informado, candidato);
+    }
+
+    private void rejeitaCancelamento(Class<? extends RuntimeException> excecao, Consulta alvo) throws IOException {
+        verificarRejeicao(excecao, () -> hospital.cancelarAgendamento(alvo), alvo, null, null);
     }
 
     private <T extends RuntimeException> T verificarRejeicao(Class<T> tipo, Executable operacao,
