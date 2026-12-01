@@ -10,7 +10,10 @@ import javax.swing.*;
 import java.awt.*;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Date;
 import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 
 
@@ -24,9 +27,15 @@ public class ConfigurarHorarioDiaView extends JDialog {
     private JSpinner spDuracao;
 
     public ConfigurarHorarioDiaView(Frame owner, DayOfWeek dia) {
+        this(owner, dia, null);
+    }
+
+    public ConfigurarHorarioDiaView(Frame owner, DayOfWeek dia,
+            DisponibilidadeDiaSemana anterior) {
         super(owner, "Configurar " + dia.name(), true);
         this.dia = dia;
 
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setLayout(new GridLayout(4, 2, 10, 10));
         setSize(300, 220);
         setLocationRelativeTo(owner);
@@ -42,6 +51,14 @@ public class ConfigurarHorarioDiaView extends JDialog {
         add(new JLabel("Duração (min):"));
         spDuracao = new JSpinner(new SpinnerNumberModel(30, 10, 120, 5));
         add(spDuracao);
+
+        if (anterior != null) {
+            LocalDate hoje = LocalDate.now();
+            ZoneId fuso = ZoneId.systemDefault();
+            spInicio.setValue(Date.from(hoje.atTime(anterior.getHorarioInicio()).atZone(fuso).toInstant()));
+            spFim.setValue(Date.from(hoje.atTime(anterior.getHorarioFim()).atZone(fuso).toInstant()));
+            spDuracao.setValue(Math.toIntExact(anterior.getDuracaoConsulta().toMinutes()));
+        }
 
         JButton btnSalvar = new JButton("Salvar");
         btnSalvar.addActionListener(e -> salvar());
