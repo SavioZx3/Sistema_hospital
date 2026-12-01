@@ -63,9 +63,14 @@ public class ConfigurarAgendaView extends JDialog {
     private void configurarDia(
             DayOfWeek dia, JButton btn, String nome) {
 
+        DisponibilidadeDiaSemana anterior = disponibilidades.stream()
+                .filter(d -> d.getDiaSemana().equals(dia))
+                .findFirst()
+                .orElse(null);
+
         ConfigurarHorarioDiaView view
                 = new ConfigurarHorarioDiaView(
-                        (Frame) getOwner(), dia);
+                        (Frame) getOwner(), dia, anterior);
 
         view.setVisible(true);
 
@@ -76,7 +81,6 @@ public class ConfigurarAgendaView extends JDialog {
             disponibilidades.add(view.getResultado());
 
             btn.setText(nome + " ✔");
-            btn.setEnabled(false);
             btn.setBackground(new Color(46, 204, 113));
             btn.setForeground(Color.WHITE);
         }
