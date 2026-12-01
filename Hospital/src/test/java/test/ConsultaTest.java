@@ -3,8 +3,6 @@ package test;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
-import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
-import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -146,23 +144,13 @@ class ConsultaTest extends CenarioConsulta {
     }
 
     @Test
-    void controlaVisitasSomenteDuranteInternacao() {
-        assertEquals(StatusInternacao.NAO_INTERNADO, paciente.getStatusInternacao());
-        assertEquals(StatusVisita.APTO, paciente.getStatusVisita());
-        assertThrows(IllegalStateException.class, paciente::alternarStatusVisita);
+    void registraFaltaSemRemoverPacienteOuAdicionarAoHistorico() {
+        consulta.agendar(paciente);
 
-        paciente.internar();
-        assertTrue(paciente.podeReceberVisita());
-        paciente.alternarStatusVisita();
-        assertEquals(StatusVisita.INAPTO, paciente.getStatusVisita());
-        assertFalse(paciente.podeReceberVisita());
+        consulta.registrarFalta();
 
-        paciente.darAlta();
-        assertEquals(StatusInternacao.ALTA, paciente.getStatusInternacao());
-        assertThrows(IllegalStateException.class, paciente::alternarStatusVisita);
-        paciente.internar();
-        assertEquals(StatusVisita.INAPTO, paciente.getStatusVisita());
-        paciente.alternarStatusVisita();
-        assertTrue(paciente.podeReceberVisita());
+        assertEquals(StatusConsulta.FALTA, consulta.getStatus());
+        assertSame(paciente, consulta.getPaciente());
+        assertTrue(paciente.getHistorico().getConsultas().isEmpty());
     }
 }
