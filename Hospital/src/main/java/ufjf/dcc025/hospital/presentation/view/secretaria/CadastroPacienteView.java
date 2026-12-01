@@ -58,8 +58,6 @@ public class CadastroPacienteView extends BaseView {
 
             hospital.cadastrarPaciente(p);
             
-           //  Salvar no JSON para não perder o cadastro
-            hospital.salvarAlteracoes(); 
             
             mostrarInfo("Paciente cadastrado com sucesso!"); 
             

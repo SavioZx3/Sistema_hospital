@@ -6,15 +6,18 @@
 
 package ufjf.dcc025.hospital.app;
 
+import java.io.UncheckedIOException;
+import javax.swing.JOptionPane;
 import ufjf.dcc025.hospital.presentation.view.LoginInterface;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 
 public class Main {
     public static void main(String[] args) {
-        // Inicializa o HospitalFacade (que por sua vez carrega o BancoDados)
-        HospitalFacade hospital = new HospitalFacade();
-        
-        // Inicia pela tela de Login
-        new LoginInterface(hospital);
+        try {
+            HospitalFacade hospital = new HospitalFacade();
+            new LoginInterface(hospital);
+        } catch (UncheckedIOException e) {
+            JOptionPane.showMessageDialog(null, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+        }
     }
 }

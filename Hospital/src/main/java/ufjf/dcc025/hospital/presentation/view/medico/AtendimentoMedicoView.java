@@ -9,28 +9,26 @@ package ufjf.dcc025.hospital.presentation.view.medico;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.UncheckedIOException;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
-import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
-import ufjf.dcc025.hospital.domain.usuario.Medico;
-import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
+import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
 
 public class AtendimentoMedicoView extends JDialog {
 
-    private final Medico medico;
     private final Consulta consulta;
     private final Runnable onFinalizar;
     private final HospitalFacade hospital;
 
     private JTextField txtDiasAtestado;
     private JButton btnInternacao;
-        private JButton btnStatusVisita;
+    private JButton btnStatusVisita;
 
     public AtendimentoMedicoView(
             Window parent,
-            Medico medico,
             Consulta consulta,
             HospitalFacade hospital,
             Runnable onFinalizar
@@ -38,29 +36,15 @@ public class AtendimentoMedicoView extends JDialog {
         super(parent, "Prontuário: " + consulta.getPaciente().getNome(),
                 ModalityType.APPLICATION_MODAL);
 
-        this.medico = medico;
         this.consulta = consulta;
         this.hospital = hospital;
         this.onFinalizar = onFinalizar;
-
-        iniciarConsulta();
 
         setSize(520, 580);
         setLocationRelativeTo(parent);
         setLayout(new BorderLayout(10, 10));
 
         criarFormulario();
-    }
-
-    private void iniciarConsulta() {
-        try {
-            if (consulta.getStatus() != StatusConsulta.EM_ANDAMENTO) {
-                consulta.marcarInicioConsulta();
-            }
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this,
-                    "Erro ao iniciar consulta: " + e.getMessage());
-        }
     }
 
     // ======================= FORMULÁRIO =======================
@@ -113,35 +97,27 @@ public class AtendimentoMedicoView extends JDialog {
         btnStatusVisita = new JButton();
         atualizarBotaoVisita(btnStatusVisita);
 
-        btnStatusVisita.addActionListener(e -> alternarStatusVisita(btnStatusVisita));
+        btnStatusVisita.addActionListener(e -> alternarStatusVisita());
 
         container.add(Box.createVerticalStrut(10));
+        container.add(btnStatusVisita);
 
 
         add(container, BorderLayout.CENTER);
         add(btnFinalizar, BorderLayout.SOUTH);
     }
 
-    private void alternarStatusVisita(JButton botao) {
-        if (consulta.getPaciente().getStatusInternacao() != StatusInternacao.INTERNADO) {
-            JOptionPane.showMessageDialog(this,
-                    "O paciente precisa estar internado para controlar visitas.");
-            return;
+    private void alternarStatusVisita() {
+        try {
+            hospital.alternarStatusVisita(consulta.getPaciente());
+        } catch (DadosInvalidosException | IllegalStateException | UncheckedIOException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
         }
-
-        StatusVisita atual = consulta.getPaciente().getStatusVisita();
-        StatusVisita novo
-                = atual == StatusVisita.APTO ? StatusVisita.INAPTO : StatusVisita.APTO;
-
-        consulta.getPaciente().setStatusVisita(novo);
-        hospital.salvarAlteracoes();
-
-        atualizarBotaoVisita(botao);
+        atualizarBotaoVisita(btnStatusVisita);
     }
 
     private void atualizarBotaoVisita(JButton botao) {
-        boolean internado
-                = consulta.getPaciente().getStatusInternacao() == StatusInternacao.INTERNADO;
+        boolean internado = consulta.getPaciente().isInternado();
 
         if (!internado) {
             botao.setText("CONTROLE DE VISITAS (Disponível apenas se internado)");
@@ -180,7 +156,7 @@ public class AtendimentoMedicoView extends JDialog {
 
     private void emitirReceita() {
         try {
-            consulta.emitirReceita();
+            hospital.emitirReceita(consulta);
             JOptionPane.showMessageDialog(
                     this,
                     "Receita emitida com sucesso!",
@@ -198,32 +174,26 @@ public class AtendimentoMedicoView extends JDialog {
     }
 
     private void emitirAtestado() {
-    try {
-        int dias = Integer.parseInt(txtDiasAtestado.getText());
-
-        consulta.emitirAtestado(dias);
-
-        JOptionPane.showMessageDialog(
-                this,
-                "Atestado emitido por " + dias + " dias.",
-                "Sucesso",
-                JOptionPane.INFORMATION_MESSAGE
-        );
-    } catch (Exception e) {
-        JOptionPane.showMessageDialog(
-                this,
-                e.getMessage(),
-                "Erro",
-                JOptionPane.ERROR_MESSAGE
-        );
+        try {
+            int dias = Integer.parseInt(txtDiasAtestado.getText());
+            hospital.emitirAtestado(consulta, dias);
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Atestado emitido por " + dias + " dias.",
+                    "Sucesso",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Quantidade de dias inválida. Use apenas números.",
+                    "Erro", JOptionPane.ERROR_MESSAGE);
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+        }
     }
-}
-
-
 
     private void emitirExame() {
         try {
-            consulta.emitirExame();
+            hospital.emitirExame(consulta);
             JOptionPane.showMessageDialog(
                     this,
                     "Exame emitido com sucesso!",
@@ -243,19 +213,22 @@ public class AtendimentoMedicoView extends JDialog {
 
     // ======================= INTERNAÇÃO =======================
     private void alternarInternacao() {
-        if (consulta.getPaciente().getStatusInternacao() == StatusInternacao.INTERNADO) {
-            consulta.getPaciente().setStatusInternacao(StatusInternacao.ALTA);
-        } else {
-            consulta.getPaciente().setStatusInternacao(StatusInternacao.INTERNADO);
+        Paciente paciente = consulta.getPaciente();
+        try {
+            if (paciente.isInternado()) {
+                hospital.darAlta(paciente);
+            } else {
+                hospital.internar(paciente);
+            }
+        } catch (DadosInvalidosException | IllegalStateException | UncheckedIOException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
         }
-        hospital.salvarAlteracoes();
         atualizarBotaoInternacao();
         atualizarBotaoVisita(btnStatusVisita);
     }
 
     private void atualizarBotaoInternacao() {
-        boolean internado
-                = consulta.getPaciente().getStatusInternacao() == StatusInternacao.INTERNADO;
+        boolean internado = consulta.getPaciente().isInternado();
 
         btnInternacao.setText(
                 internado ? "PACIENTE INTERNADO (Dar Alta)"
@@ -272,7 +245,7 @@ public class AtendimentoMedicoView extends JDialog {
     // ======================= FINALIZAÇÃO =======================
     private void concluir() {
         try {
-            consulta.marcarConcluida();
+            hospital.concluirAtendimento(consulta);
 
             if (onFinalizar != null) {
                 onFinalizar.run();
@@ -281,8 +254,6 @@ public class AtendimentoMedicoView extends JDialog {
             JOptionPane.showMessageDialog(this, "Atendimento finalizado e salvo com sucesso!");
             dispose();
 
-        } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "Dias de atestado inválido. Use apenas números.");
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Erro ao finalizar: " + e.getMessage());
         }

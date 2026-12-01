@@ -9,6 +9,7 @@ package ufjf.dcc025.hospital.infrastructure.persistence;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonIOException;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
 
@@ -22,6 +23,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -69,7 +71,12 @@ public class Persistencia {
                 gson.toJson(dados, writer);
             }
         } catch (IOException e) {
-            System.err.println("Erro ao salvar dados: " + e.getMessage());
+            throw new UncheckedIOException("Erro ao salvar os dados do hospital.", e);
+        } catch (JsonIOException e) {
+            if (e.getCause() instanceof IOException causa) {
+                throw new UncheckedIOException("Erro ao salvar os dados do hospital.", causa);
+            }
+            throw e;
         }
     }
 
@@ -114,7 +121,13 @@ public class Persistencia {
         
                 for (Paciente p : dadosCarregados.getPacientes()) {
                         if (p.getHistorico() != null) {
-                            p.getHistorico().reconstruirConsultas(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
+                            var historico = p.getHistorico();
+                            var medicos = dadosCarregados.getMedicos();
+                            var pacientes = dadosCarregados.getPacientes();
+                            historico.reconstruirConsultas(medicos, pacientes);
+                            historico.getAtestados().forEach(a -> a.reconstruir(medicos, pacientes));
+                            historico.getExames().forEach(e -> e.reconstruir(medicos, pacientes));
+                            historico.getReceitas().forEach(r -> r.reconstruir(medicos, pacientes));
                         }
                     }
                     return dadosCarregados;

@@ -15,7 +15,8 @@ import ufjf.dcc025.hospital.presentation.view.BasePanel;
 import ufjf.dcc025.hospital.presentation.view.paciente.HistoricoPacienteView;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
-import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
+import java.io.UncheckedIOException;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
 
 public class VisitasMedicoView extends BasePanel {
@@ -72,7 +73,7 @@ public class VisitasMedicoView extends BasePanel {
         List<Paciente> pacientes = hospital.listarPacientes();
         for (Paciente p : pacientes) {
 
-            if (p.getStatusInternacao() == StatusInternacao.INTERNADO) {
+            if (p.isInternado()) {
                 model.addRow(new Object[]{
                     p.getNome(),
                     p.getCpf(),
@@ -126,24 +127,16 @@ public class VisitasMedicoView extends BasePanel {
                 opcoes[0]
         );
 
-        // ALTERAR STATUS DA VISITA
-        if (escolha == 1) {
-            StatusVisita novoStatus
-                    = paciente.getStatusVisita() == StatusVisita.APTO
-                    ? StatusVisita.INAPTO
-                    : StatusVisita.APTO;
-
-            paciente.setStatusVisita(novoStatus);
-            hospital.salvarAlteracoes();
-            mostrarInfo("Status da visita atualizado.");
-        }
-
-        // DAR ALTA
-        if (escolha == 2) {
-            paciente.setStatusInternacao(StatusInternacao.ALTA);
-            hospital.salvarAlteracoes();
-            mostrarInfo("Alta registrada.");
-
+        try {
+            if (escolha == 1) {
+                hospital.alternarStatusVisita(paciente);
+                mostrarInfo("Status da visita atualizado.");
+            } else if (escolha == 2) {
+                hospital.darAlta(paciente);
+                mostrarInfo("Alta registrada.");
+            }
+        } catch (DadosInvalidosException | IllegalStateException | UncheckedIOException e) {
+            mostrarErro(e.getMessage());
         }
     }
 

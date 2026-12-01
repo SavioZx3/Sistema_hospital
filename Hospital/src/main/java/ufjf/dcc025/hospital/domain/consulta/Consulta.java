@@ -66,6 +66,15 @@ public class Consulta {
         this.paciente = pacienteCpf == null ? null : pacientes.stream()
                 .filter(p -> p.getCpf().equals(pacienteCpf))
                 .findFirst().orElse(null);
+        if (atestado != null) {
+            atestado.reconstruir(medicos, pacientes);
+        }
+        if (receita != null) {
+            receita.reconstruir(medicos, pacientes);
+        }
+        if (exame != null) {
+            exame.reconstruir(medicos, pacientes);
+        }
     }
 
     public boolean mesmoAtendimento(Consulta outra) {
@@ -105,6 +114,13 @@ public class Consulta {
         this.medico.getAgenda().notificarAgendamento();
     }
 
+    public void iniciarOuRetomar() {
+        exigirHistorico();
+        if (!isEmAndamento()) {
+            marcarInicioConsulta();
+        }
+    }
+
     public void marcarInicioConsulta() throws IllegalStateException {
         if(!isAgendada()) throw new IllegalStateException("A consulta precisa estar agendada.");
 
@@ -119,10 +135,7 @@ public class Consulta {
 
     public void marcarConcluida() throws IllegalStateException {
         if(!isEmAndamento()) throw new IllegalStateException("Consulta não está em andamento.");
-        Historico historico = paciente == null ? null : paciente.getHistorico();
-        if (historico == null) {
-            throw new IllegalStateException("Consulta sem histórico do paciente associado.");
-        }
+        Historico historico = exigirHistorico();
 
         this.status = StatusConsulta.REALIZADA;
         historico.adicionaConsulta(this);
@@ -153,7 +166,9 @@ public class Consulta {
             throw new IllegalStateException("Atestado já emitido para esta consulta.");
         if(duracaoDias <= 0)
             throw new DadosInvalidosException("Duração do atestado deve ser maior que zero.");
+        Historico historico = exigirHistorico();
         this.atestado = new Atestado(medico, paciente, LocalDate.now(), duracaoDias);
+        historico.adicionaAtestado(atestado);
     }
 
     public void emitirReceita() throws IllegalStateException, DadosInvalidosException, DataInvalidaException {
@@ -161,7 +176,9 @@ public class Consulta {
             throw new IllegalStateException("Status inválido para emitir receita.");
         if(this.receita != null)
             throw new IllegalStateException("Receita já emitida para esta consulta.");
+        Historico historico = exigirHistorico();
         this.receita = new Receita(paciente, medico, LocalDate.now());
+        historico.adicionaReceita(receita);
     }
 
     public void emitirExame() throws IllegalStateException {
@@ -169,7 +186,17 @@ public class Consulta {
             throw new IllegalStateException("Status inválido para solicitar exame.");
         if(this.exame != null)
             throw new IllegalStateException("Exame já solicitado para esta consulta.");
+        Historico historico = exigirHistorico();
         this.exame = new Exame(LocalDate.now(), medico, paciente);
+        historico.adicionaExame(exame);
+    }
+
+    private Historico exigirHistorico() {
+        Historico historico = paciente == null ? null : paciente.getHistorico();
+        if (historico == null) {
+            throw new IllegalStateException("Consulta sem histórico do paciente associado.");
+        }
+        return historico;
     }
 
     @Override

@@ -7,7 +7,6 @@ package ufjf.dcc025.hospital.domain.usuario;
 import java.util.List;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.documento.Atestado;
-import ufjf.dcc025.hospital.domain.usuario.Usuario;
 import ufjf.dcc025.hospital.domain.documento.Exame;
 import ufjf.dcc025.hospital.domain.documento.Receita;
 import ufjf.dcc025.hospital.domain.value.Endereco;
@@ -55,11 +54,26 @@ public class Paciente extends Usuario {
     
     public StatusVisita getStatusVisita() { return status; }
     
-    public void setStatusVisita(StatusVisita status) { this.status = status; }
+    public void alternarStatusVisita() {
+        if (!isInternado()) {
+            throw new IllegalStateException("O paciente precisa estar internado para controlar visitas.");
+        }
+        status = status == StatusVisita.APTO ? StatusVisita.INAPTO : StatusVisita.APTO;
+    }
     
     public Historico getHistorico() { return historico; }
     
-    public void setStatusInternacao(StatusInternacao status) { this.statusInternacao = status; }
+    public void internar() {
+        statusInternacao = StatusInternacao.INTERNADO;
+    }
+
+    public void darAlta() {
+        statusInternacao = StatusInternacao.ALTA;
+    }
+
+    public boolean isInternado() {
+        return statusInternacao == StatusInternacao.INTERNADO;
+    }
     
     public StatusInternacao getStatusInternacao() { return statusInternacao; }
 
@@ -89,7 +103,7 @@ public class Paciente extends Usuario {
     }
 
     public boolean podeReceberVisita() {
-        return this.statusInternacao == StatusInternacao.INTERNADO && this.status == StatusVisita.APTO;
+        return isInternado() && status == StatusVisita.APTO;
     }
     
     @Override

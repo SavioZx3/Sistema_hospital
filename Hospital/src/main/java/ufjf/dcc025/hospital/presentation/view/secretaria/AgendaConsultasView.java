@@ -144,8 +144,6 @@ public class AgendaConsultasView extends BaseView {
         try {
             hospital.agendarConsultaNaAgenda(pacienteSelecionado, consulta.getMedico(), consulta);
             
-            // Persiste a marcação no arquivo JSON
-            hospital.salvarAlteracoes();
             
             mostrarInfo("Sucesso! Consulta marcada para " + pacienteSelecionado.getNome());
             onAgendamentoRealizado.run();
