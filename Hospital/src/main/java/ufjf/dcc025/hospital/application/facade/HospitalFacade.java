@@ -288,11 +288,11 @@ public class HospitalFacade {
     }
 
     public List<Medico> listarMedicos() {
-        return dados.getMedicos();
+        return new ArrayList<>(dados.getMedicos());
     }
 
     public List<Paciente> listarPacientes() {
-        return dados.getPacientes();
+        return new ArrayList<>(dados.getPacientes());
     }
 
     // ========================== CANCELAMENTO ==========================
