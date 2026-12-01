@@ -140,7 +140,7 @@ public class HospitalFacade {
     public void atualizarDadosPaciente(Paciente paciente, String novoEmail,
             String rua, String numero, String bairro, String cidade, String novaSenha) {
         Email email = validarNovoEmail(paciente, novoEmail);
-        Senha senha = novaSenha.isEmpty() ? null : new Senha(novaSenha);
+        Senha senha = novaSenha == null || novaSenha.isEmpty() ? null : new Senha(novaSenha);
 
         paciente.setEndereco(cidade, bairro, rua, numero);
         paciente.setEmail(email.getEmail());
