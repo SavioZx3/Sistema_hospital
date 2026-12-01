@@ -40,8 +40,7 @@ public class UsuarioTest {
         Assertions.assertEquals(emailPadrao, p.getEnderecoEmail());
         Assertions.assertEquals("PACIENTE", p.getTipo());
         
-        // Verifica se o endereço contém a cidade esperada
-        Assertions.assertTrue(p.getEndereco().getCidade().contains(cidadePadrao));
+        Assertions.assertEquals(cidadePadrao, p.getEndereco().getCidade());
     }
    
     @Test
@@ -52,28 +51,25 @@ public class UsuarioTest {
      
     @Test
     public void testCpfInvalido() {
-        try {
-            // CPF incompleto
-            new Paciente(nomePadrao, "123.456", emailPadrao, senhaPadrao, 
-                        telPadrao, cidadePadrao, bairroPadrao, ruaPadrao, numPadrao);
-            Assertions.fail("Deveria lançar exceção pois o CPF é inválido");
-        } catch (DadosInvalidosException e) {
-            Assertions.assertTrue(e.getMessage().contains("11 dígitos"));
-        }
+        DadosInvalidosException erro = Assertions.assertThrows(DadosInvalidosException.class,
+                () -> new Paciente(nomePadrao, "123.456", emailPadrao, senhaPadrao,
+                        telPadrao, cidadePadrao, bairroPadrao, ruaPadrao, numPadrao));
+
+        Assertions.assertTrue(erro.getMessage().contains("11 dígitos"));
     }
-     
+
     @Test
     public void testSetNomeVazio() throws DadosInvalidosException {
         Paciente p = criarPacientePadrao();
-        try {
-            p.setNome("  ");
-            Assertions.fail("Deve ser lançado uma exceção para nome vazio");
-        } catch (DadosInvalidosException e) {
-            Assertions.assertTrue(e.getMessage().toLowerCase().contains("não informado") 
-                    || e.getMessage().toLowerCase().contains("inválido"));
-        }
+
+        DadosInvalidosException erro = Assertions.assertThrows(DadosInvalidosException.class,
+                () -> p.setNome("  "));
+
+        Assertions.assertTrue(erro.getMessage().toLowerCase().contains("não informado")
+                || erro.getMessage().toLowerCase().contains("inválido"));
+        Assertions.assertEquals(nomePadrao, p.getNome());
     }
-     
+
     @Test
     public void testValidarSenhaCorreta() throws DadosInvalidosException {
         Paciente p = criarPacientePadrao();
@@ -83,25 +79,31 @@ public class UsuarioTest {
 
     @Test
     public void testEmailInvalido() {
-        try {
-            // Email sem @ e domínio
-            new Paciente(nomePadrao, cpfPadrao, "emailInvalido", senhaPadrao, 
-                        telPadrao, cidadePadrao, bairroPadrao, ruaPadrao, numPadrao);
-            Assertions.fail("Deveria falhar por formato de e-mail inválido");
-        } catch (DadosInvalidosException e) {
-            Assertions.assertTrue(e.getMessage().toLowerCase().contains("e-mail") 
-                    || e.getMessage().toLowerCase().contains("formato"));
-        }
+        DadosInvalidosException erro = Assertions.assertThrows(DadosInvalidosException.class,
+                () -> new Paciente(nomePadrao, cpfPadrao, "emailInvalido", senhaPadrao,
+                        telPadrao, cidadePadrao, bairroPadrao, ruaPadrao, numPadrao));
+
+        Assertions.assertTrue(erro.getMessage().toLowerCase().contains("e-mail")
+                || erro.getMessage().toLowerCase().contains("formato"));
     }
-    
+
     @Test
     public void testSetEmailVazio() throws DadosInvalidosException {
         Paciente p = criarPacientePadrao();
-        try {
-            p.setEmail(" ");
-            Assertions.fail("Deveria falhar por e-mail vazio");
-        } catch (DadosInvalidosException e) {
-            Assertions.assertTrue(e.getMessage().toLowerCase().contains("e-mail"));
-        }
+
+        DadosInvalidosException erro = Assertions.assertThrows(DadosInvalidosException.class,
+                () -> p.setEmail(" "));
+
+        Assertions.assertTrue(erro.getMessage().toLowerCase().contains("e-mail"));
+        Assertions.assertEquals(emailPadrao, p.getEnderecoEmail());
+    }
+
+    @Test
+    public void preservaSenhaAposTentativaDeAlteracaoInvalida() {
+        Paciente p = criarPacientePadrao();
+
+        Assertions.assertThrows(DadosInvalidosException.class, () -> p.setSenha("abc"));
+
+        Assertions.assertTrue(p.validarSenha(senhaPadrao));
     }
 }

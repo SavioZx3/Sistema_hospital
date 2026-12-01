@@ -13,39 +13,48 @@ import ufjf.dcc025.hospital.domain.consulta.Agenda;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
 import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
+import ufjf.dcc025.hospital.domain.usuario.Especialidade;
+import ufjf.dcc025.hospital.domain.usuario.Medico;
+import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class AgendaTest extends CenarioConsulta {
+class AgendaTest {
+
+    private static final LocalDate QUARTA_REFERENCIA = LocalDate.of(2026, 5, 6);
+    private static final LocalDate SEGUNDA_SEGUINTE = LocalDate.of(2026, 5, 11);
+
+    private final Medico medico = new Medico("Médico Teste", "90000000001", "medico@example.com",
+            "1234", Especialidade.CLINICA_GERAL);
 
     @Test
     void carregarNovaGradeRemoveDiaQueDeixouDeSerConfigurado() {
         Agenda agenda = medico.getAgenda();
-        LocalDate segunda = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
-        agenda.carregarNovaGrade(List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60)));
-        assertFalse(agenda.listarConsultasDoDia(segunda).isEmpty());
+        agenda.carregarNovaGrade(List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60)), QUARTA_REFERENCIA);
+        assertFalse(agenda.listarConsultasDoDia(SEGUNDA_SEGUINTE).isEmpty());
 
-        agenda.carregarNovaGrade(List.of(disponibilidade(DayOfWeek.TUESDAY, 8, 60)));
+        agenda.carregarNovaGrade(List.of(disponibilidade(DayOfWeek.TUESDAY, 8, 60)), QUARTA_REFERENCIA);
 
-        assertTrue(agenda.listarConsultasDoDia(segunda).isEmpty());
+        assertTrue(agenda.listarConsultasDoDia(SEGUNDA_SEGUINTE).isEmpty());
     }
 
     @Test
     void rejeitaReferenciaLivreRemovidaMesmoQuandoExisteNovoHorarioIdentico() {
         Agenda agenda = medico.getAgenda();
-        LocalDate segunda = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
-        medico.atualizarDisponibilidadeSemanal(List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60)));
-        agenda.gerarConsultasProximaSemana();
-        Consulta removida = agenda.listarConsultasDoDia(segunda).get(0);
+        Paciente paciente = criarPaciente();
+        medico.atualizarDisponibilidadeSemanal(
+                List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60)), QUARTA_REFERENCIA);
+        agenda.gerarConsultasProximaSemana(QUARTA_REFERENCIA);
+        Consulta removida = agenda.listarConsultasDoDia(SEGUNDA_SEGUINTE).get(0);
 
-        agenda.gerarConsultasProximaSemana();
+        agenda.gerarConsultasProximaSemana(QUARTA_REFERENCIA);
 
-        assertNotSame(removida, agenda.listarConsultasDoDia(segunda).get(0));
+        assertNotSame(removida, agenda.listarConsultasDoDia(SEGUNDA_SEGUINTE).get(0));
         assertThrows(DadosInvalidosException.class, () -> agenda.marcarConsulta(removida, paciente));
         assertThrows(DadosInvalidosException.class, () -> removida.agendar(paciente));
         assertNull(removida.getPaciente());
-        Consulta novoHorario = agenda.listarConsultasDoDia(segunda).get(0);
+        Consulta novoHorario = agenda.listarConsultasDoDia(SEGUNDA_SEGUINTE).get(0);
         agenda.marcarConsulta(novoHorario, paciente);
         assertSame(paciente, novoHorario.getPaciente());
     }
@@ -53,30 +62,29 @@ class AgendaTest extends CenarioConsulta {
     @Test
     void geraQuatroSemanasCompletasERegeneraSemDuplicatas() {
         Agenda agenda = medico.getAgenda();
-        LocalDate quarta = LocalDate.of(2026, 5, 6);
-        LocalDate primeiraSegunda = LocalDate.of(2026, 5, 11);
         List<DisponibilidadeDiaSemana> grade = List.of(
                 disponibilidade(DayOfWeek.MONDAY, 8, 60),
                 disponibilidade(DayOfWeek.SUNDAY, 8, 60));
 
         for (int tentativa = 0; tentativa < 2; tentativa++) {
-            agenda.carregarNovaGrade(grade, quarta);
-            List<Consulta> geradas = agenda.getConsultas().stream().filter(c -> c != consulta).toList();
+            agenda.carregarNovaGrade(grade, QUARTA_REFERENCIA);
+            List<Consulta> geradas = agenda.getConsultas();
 
             assertEquals(64, geradas.size());
             assertEquals(64, geradas.stream().map(Consulta::getDataHoraInicio).distinct().count());
             Set<LocalDate> diasGerados = geradas.stream().map(Consulta::getData).collect(Collectors.toSet());
             assertEquals(Set.of(
-                    primeiraSegunda, primeiraSegunda.plusDays(6),
-                    primeiraSegunda.plusDays(7), primeiraSegunda.plusDays(13),
-                    primeiraSegunda.plusDays(14), primeiraSegunda.plusDays(20),
-                    primeiraSegunda.plusDays(21), primeiraSegunda.plusDays(27)), diasGerados);
+                    SEGUNDA_SEGUINTE, SEGUNDA_SEGUINTE.plusDays(6),
+                    SEGUNDA_SEGUINTE.plusDays(7), SEGUNDA_SEGUINTE.plusDays(13),
+                    SEGUNDA_SEGUINTE.plusDays(14), SEGUNDA_SEGUINTE.plusDays(20),
+                    SEGUNDA_SEGUINTE.plusDays(21), SEGUNDA_SEGUINTE.plusDays(27)), diasGerados);
         }
     }
 
     @Test
     void substituiHorarioEDuracaoSomenteDentroDosLimitesDaGrade() {
         Agenda agenda = medico.getAgenda();
+        // Os horários manuais usam o construtor público, que rejeita datas passadas.
         LocalDate quarta = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
         LocalDate segunda = quarta.plusDays(5);
         Consulta domingoAtual = adicionarHorario(segunda.minusDays(1), LocalTime.of(8, 0));
@@ -103,6 +111,8 @@ class AgendaTest extends CenarioConsulta {
     @Test
     void preservaTodosOsEstadosOcupadosEBloqueiaSobreposicoes() {
         Agenda agenda = medico.getAgenda();
+        Paciente paciente = criarPaciente();
+        // O domínio também impede iniciar um atendimento após o horário de término.
         LocalDate segunda = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
         Consulta agendada = adicionarHorario(segunda, LocalTime.of(8, 30));
         Consulta emAndamento = adicionarHorario(segunda, LocalTime.of(10, 30));
@@ -168,6 +178,11 @@ class AgendaTest extends CenarioConsulta {
         List<Consulta> primeiroDia = medico.getAgenda().listarConsultasDoDia(domingo.plusDays(1));
         assertEquals(1, primeiroDia.size());
         assertEquals(LocalTime.of(22, 0), primeiroDia.get(0).getDataHoraFim().toLocalTime());
+    }
+
+    private Paciente criarPaciente() {
+        return new Paciente("Paciente Teste", "90000000002", "paciente@example.com",
+                "1234", "3200000000", "Cidade", "Bairro", "Rua", "10");
     }
 
     private Consulta adicionarHorario(LocalDate data, LocalTime inicio) {

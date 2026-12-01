@@ -9,6 +9,7 @@ import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.UsuarioNaoEncontradoException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -100,6 +101,62 @@ class HospitalListagemTest {
         assertEquals(paciente.getEmail(), recarregado.buscarPacientePorCpf(paciente.getCpf()).getEmail());
         assertTrue(recarregado.listarPacientes().stream()
                 .anyMatch(cadastrado -> cadastrado.getCpf().equals(paciente.getCpf())));
+    }
+
+    @Test
+    void buscaPacienteCadastradoPorCpfFormatado() {
+        Paciente paciente = novoPaciente();
+        hospital.cadastrarPaciente(paciente);
+
+        assertSame(paciente, hospital.buscarPacientePorCpf("123.456.789-00"));
+    }
+
+    @Test
+    void buscaMedicoCadastradoPorCpfFormatado() {
+        Medico medico = novoMedico();
+        hospital.cadastrarMedico(medico);
+
+        assertSame(medico, hospital.buscarMedicoPorCpf("123.456.789-01"));
+    }
+
+    @Test
+    void rejeitaBuscaDePacientePorCpfNaoCadastrado() {
+        assertThrows(UsuarioNaoEncontradoException.class,
+                () -> hospital.buscarPacientePorCpf("900.000.000-99"));
+    }
+
+    @Test
+    void rejeitaBuscaDeMedicoPorCpfNaoCadastrado() {
+        assertThrows(UsuarioNaoEncontradoException.class,
+                () -> hospital.buscarMedicoPorCpf("900.000.000-99"));
+    }
+
+    @Test
+    void rejeitaBuscaDePacienteComCpfDeMedico() {
+        Medico medico = novoMedico();
+        hospital.cadastrarMedico(medico);
+
+        assertThrows(UsuarioNaoEncontradoException.class,
+                () -> hospital.buscarPacientePorCpf(medico.getCpf()));
+    }
+
+    @Test
+    void rejeitaBuscaDeMedicoComCpfDePaciente() {
+        Paciente paciente = novoPaciente();
+        hospital.cadastrarPaciente(paciente);
+
+        assertThrows(UsuarioNaoEncontradoException.class,
+                () -> hospital.buscarMedicoPorCpf(paciente.getCpf()));
+    }
+
+    @Test
+    void rejeitaBuscaDePacienteComCpfNulo() {
+        assertThrows(DadosInvalidosException.class, () -> hospital.buscarPacientePorCpf(null));
+    }
+
+    @Test
+    void rejeitaBuscaDeMedicoComCpfNulo() {
+        assertThrows(DadosInvalidosException.class, () -> hospital.buscarMedicoPorCpf(null));
     }
 
     private Medico novoMedico() {
