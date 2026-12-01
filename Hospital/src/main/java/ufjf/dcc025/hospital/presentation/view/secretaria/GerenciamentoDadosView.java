@@ -6,7 +6,6 @@ import java.awt.*;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
-import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
 
 public class GerenciamentoDadosView extends JPanel {
 
@@ -82,11 +81,13 @@ public class GerenciamentoDadosView extends JPanel {
                 "Gerenciar Internação", JOptionPane.DEFAULT_OPTION, 
                 JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
 
-            if (res == 0) p.setStatusInternacao(StatusInternacao.INTERNADO);
-            else if (res == 1) p.setStatusInternacao(StatusInternacao.ALTA);
-            
+            if (res == 0) {
+                hospital.internar(p);
+            } else if (res == 1) {
+                hospital.darAlta(p);
+            }
+
             if (res == 0 || res == 1) {
-                hospital.salvarAlteracoes(); 
                 JOptionPane.showMessageDialog(this, "Status atualizado com sucesso!");
             }
 

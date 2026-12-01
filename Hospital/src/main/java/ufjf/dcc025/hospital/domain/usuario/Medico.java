@@ -12,13 +12,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.consulta.Agenda;
-import ufjf.dcc025.hospital.domain.consulta.Consulta;
-import ufjf.dcc025.hospital.domain.usuario.Usuario;
-import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
 public class Medico extends Usuario {
 
@@ -126,33 +122,6 @@ public class Medico extends Usuario {
     private LocalDate calcularProximaSegunda() {
         return LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     }
-
-    // Ações Médicas
-   public void realizarAtendimento(Consulta consulta, HospitalFacade hospital) {
-    Paciente p = consulta.getPaciente();
-    if (p == null) return;
-
-    // 1. Se o médico gerou atestado na consulta, joga pro histórico do paciente
-    if (consulta.getAtestado() != null) {
-        p.getHistorico().adicionaAtestado(consulta.getAtestado());
-    }
-
-    // 2. Se gerou receita, joga pro histórico
-    if (consulta.getReceita() != null) {
-        p.getHistorico().adicionaReceita(consulta.getReceita());
-    }
-
-    // 3. Se gerou exame, joga pro histórico
-    if (consulta.getExame() != null) {
-        p.getHistorico().adicionaExame(consulta.getExame());
-    }
-
-    // 4. Finaliza o status da consulta
-    consulta.marcarConcluida();
-
-    // 5. SALVA NO JSON
-    hospital.salvarAlteracoes();
-}
 
     @Override
     public String toString() {

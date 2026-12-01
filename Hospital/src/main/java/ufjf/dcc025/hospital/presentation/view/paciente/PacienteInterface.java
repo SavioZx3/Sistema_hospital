@@ -5,10 +5,12 @@
 */
 package ufjf.dcc025.hospital.presentation.view.paciente;
 
+import java.io.UncheckedIOException;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.presentation.view.BaseView;
 import ufjf.dcc025.hospital.domain.consulta.*;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
@@ -143,9 +145,11 @@ public class PacienteInterface extends BaseView {
             int row = t.getSelectedRow();
             if (row != -1) {
                 Consulta c = (Consulta) modelAgenda.getValueAt(row, 4);
-                hospital.cancelarAgendamento(c);
-                hospital.salvarAlteracoes();
-                c.getMedico().getAgenda().notificarCancelamento();
+                try {
+                    hospital.cancelarAgendamento(c);
+                } catch (DadosInvalidosException | IllegalStateException | UncheckedIOException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+                }
                 atualizarTabelas();
             }
         });
@@ -168,9 +172,11 @@ public class PacienteInterface extends BaseView {
             int row = t.getSelectedRow();
             if (row != -1) {
                 Consulta c = (Consulta) modelNovoAgendamento.getValueAt(row, 4);
-                hospital.agendarConsultaNaAgenda(paciente, c.getMedico(), c);
-                hospital.salvarAlteracoes();
-                c.getMedico().getAgenda().notificarAgendamento();
+                try {
+                    hospital.agendarConsultaNaAgenda(paciente, c.getMedico(), c);
+                } catch (DadosInvalidosException | IllegalStateException | UncheckedIOException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+                }
                 atualizarTabelas();
             }
         });

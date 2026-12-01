@@ -61,7 +61,6 @@ public class SecretariaInterface extends BaseView {
 
             try {
                 hospital.cancelarAgendamento(c);
-                hospital.salvarAlteracoes(); // Persistência
                 mostrarInfo("Consulta desmarcada com sucesso.");
                 c.getMedico().getAgenda().notificarCancelamento();
                 atualizarConsultas();

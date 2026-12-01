@@ -101,7 +101,6 @@ public class FormularioCadastroPacienteView extends BaseView {
             );
 
             hospital.cadastrarPaciente(novo);
-            hospital.salvarAlteracoes(); // Salva no JSON
 
             mostrarInfo("Paciente cadastrado com sucesso!");
             

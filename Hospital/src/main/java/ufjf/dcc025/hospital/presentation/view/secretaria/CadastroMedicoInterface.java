@@ -101,7 +101,6 @@ public class CadastroMedicoInterface extends BaseView {
         try {
             Medico novoMedico = new Medico(nome, cpf, email, senha, especialidade);
             hospital.cadastrarMedico(novoMedico);
-            hospital.salvarAlteracoes(); // Salva JSON
 
             mostrarInfo("Médico cadastrado com sucesso!");
             // Se houver uma tela de secretaria aberta, ela atualiza agora!

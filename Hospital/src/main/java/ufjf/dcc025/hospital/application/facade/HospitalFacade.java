@@ -6,17 +6,17 @@ package ufjf.dcc025.hospital.application.facade;
     Sávio Machado Lima Matrícula: 202435014
 */
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.UsuarioNaoEncontradoException;
 import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
 import ufjf.dcc025.hospital.infrastructure.persistence.Persistencia;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
-import ufjf.dcc025.hospital.domain.documento.Atestado;
-import ufjf.dcc025.hospital.domain.documento.Exame;
-import ufjf.dcc025.hospital.domain.documento.Receita;
 import ufjf.dcc025.hospital.domain.usuario.Usuario;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
@@ -25,6 +25,7 @@ public class HospitalFacade {
 
     private final HospitalData dados;
     private final Path caminhoDados;
+    private final Set<Consulta> atendimentosEmAndamentoSalvos = new HashSet<>();
 
     public HospitalFacade() {
         this(Persistencia.CAMINHO_ARQUIVO);
@@ -34,23 +35,8 @@ public class HospitalFacade {
         this.caminhoDados = caminhoDados;
         this.dados = Persistencia.carregar(caminhoDados);
 
-        //  Reconstruindo referências de todos os Documentos Médicos nos Históricos
-        for (Paciente p : dados.getPacientes()) {
-            // Reconstruindo Atestados
-            for (Atestado a : p.getHistorico().getAtestados()) {
-                a.reconstruir(dados.getMedicos(), dados.getPacientes());
-            }
-            // Reconstruindo Exames
-            for (Exame e : p.getHistorico().getExames()) {
-                e.reconstruir(dados.getMedicos(), dados.getPacientes());
-            }
-            // Reconstruindo Receitas
-            for (Receita r : p.getHistorico().getReceitas()) {
-                r.reconstruir(dados.getMedicos(), dados.getPacientes());
-            }
-        }
-
         sincronizarConsultas();
+        registrarAtendimentosSalvos();
     }
 
     private void sincronizarConsultas() {
@@ -63,7 +49,25 @@ public class HospitalFacade {
 
     // ========================== GESTÃO DE DOCUMENTOS ==========================
     public void salvarAlteracoes() {
-        Persistencia.salvar(dados, caminhoDados);
+        try {
+            Persistencia.salvar(dados, caminhoDados);
+        } catch (UncheckedIOException e) {
+            // Uma falha de escrita pode deixar o arquivo incompleto.
+            atendimentosEmAndamentoSalvos.clear();
+            throw e;
+        }
+        registrarAtendimentosSalvos();
+    }
+
+    private void registrarAtendimentosSalvos() {
+        atendimentosEmAndamentoSalvos.clear();
+        for (Medico medico : dados.getMedicos()) {
+            for (Consulta consulta : medico.getAgenda().getConsultas()) {
+                if (consulta.isEmAndamento()) {
+                    atendimentosEmAndamentoSalvos.add(consulta);
+                }
+            }
+        }
     }
 
     // ========================== BUSCAS E GESTAO ==========================
@@ -121,6 +125,24 @@ public class HospitalFacade {
         salvarAlteracoes();
     }
 
+    public void internar(Paciente paciente) {
+        validarPacienteGerenciado(paciente);
+        paciente.internar();
+        salvarAlteracoes();
+    }
+
+    public void darAlta(Paciente paciente) {
+        validarPacienteGerenciado(paciente);
+        paciente.darAlta();
+        salvarAlteracoes();
+    }
+
+    public void alternarStatusVisita(Paciente paciente) {
+        validarPacienteGerenciado(paciente);
+        paciente.alternarStatusVisita();
+        salvarAlteracoes();
+    }
+
     private void validarUnicidadeCpf(String cpf) {
         String cpfLimpo = cpf.replaceAll("[^0-9]", "");
 
@@ -140,6 +162,55 @@ public class HospitalFacade {
         }
 
         salvarAlteracoes();
+    }
+
+    public void iniciarAtendimento(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        consulta.iniciarOuRetomar();
+        if (!atendimentosEmAndamentoSalvos.contains(consulta)) {
+            salvarAlteracoes();
+        }
+    }
+
+    public void emitirReceita(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        consulta.emitirReceita();
+        salvarAlteracoes();
+    }
+
+    public void emitirAtestado(Consulta consulta, int dias) {
+        validarConsultaGerenciada(consulta);
+        consulta.emitirAtestado(dias);
+        salvarAlteracoes();
+    }
+
+    public void emitirExame(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        consulta.emitirExame();
+        salvarAlteracoes();
+    }
+
+    public void concluirAtendimento(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        consulta.marcarConcluida();
+        salvarAlteracoes();
+    }
+
+    private void validarConsultaGerenciada(Consulta consulta) {
+        Medico medico = consulta == null ? null : consulta.getMedico();
+        if (medico == null || !dados.getMedicos().contains(medico)
+                || medico.getAgenda() == null || !medico.getAgenda().getConsultas().contains(consulta)) {
+            throw new DadosInvalidosException("Consulta não gerenciada pelo hospital.");
+        }
+        if (consulta.getPaciente() != null) {
+            validarPacienteGerenciado(consulta.getPaciente());
+        }
+    }
+
+    private void validarPacienteGerenciado(Paciente paciente) {
+        if (paciente == null || !dados.getPacientes().contains(paciente)) {
+            throw new DadosInvalidosException("Paciente não gerenciado pelo hospital.");
+        }
     }
 
     public void atualizarConsultasHospital(Medico medico) {

@@ -86,27 +86,13 @@ public class AgendaMedicoView extends BasePanel {
         Consulta consulta = medico.getAgenda().getConsultas().get(linha);
 
         try {
-            switch (consulta.getStatus()) {
-
-                case AGENDADA -> {
-                    consulta.marcarInicioConsulta();
-                }
-
-                case EM_ANDAMENTO -> {
-                    // segue normalmente
-                }
-
-                case REALIZADA -> {
-                    mostrarAviso("Consulta já finalizada.");
-                    return;
-                }
-            }
+            hospital.iniciarAtendimento(consulta);
+            atualizar();
 
             new AtendimentoMedicoView(
                     SwingUtilities.getWindowAncestor(this),
-                    medico,
                     consulta,
-                    hospital, // Agora o objeto existe aqui!
+                    hospital,
                     () -> {
                         atualizar();
                         visitasView.atualizar();
@@ -114,6 +100,7 @@ public class AgendaMedicoView extends BasePanel {
             ).setVisible(true);
 
         } catch (Exception e) {
+            atualizar();
             mostrarErro(e.getMessage());
         }
     }
