@@ -16,9 +16,9 @@ public class Endereco {
     private String rua;
     private String numero;
     
-    public Endereco(String rua , String bairro, String cidade, String numero ) throws DadosInvalidosException {
+    public Endereco(String cidade, String bairro, String rua, String numero) throws DadosInvalidosException {
         
-        atualizarEndereco(rua, bairro, cidade, numero);
+        atualizarEndereco(cidade, bairro, rua, numero);
     }
     
     private void atualizarEndereco(String cidade, String bairro, String rua, String numero) throws DadosInvalidosException {
@@ -71,8 +71,8 @@ public class Endereco {
         return numero;
     }
     
-    public void setLogradouro(String rua , String bairro, String cidade, String numero ) throws DadosInvalidosException {
-        atualizarEndereco(rua,bairro,cidade,numero);
+    public void setLogradouro(String cidade, String bairro, String rua, String numero) throws DadosInvalidosException {
+        atualizarEndereco(cidade, bairro, rua, numero);
     }
 
     @Override
