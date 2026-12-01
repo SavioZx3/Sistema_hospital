@@ -108,6 +108,42 @@ class AgendaPersistenciaTest {
         assertTrue(medico.getAgenda().getConsultas().isEmpty());
     }
 
+    @Test
+    void rejeitaMedicoInativoSemAlterarMemoriaOuArquivo() throws IOException {
+        List<DisponibilidadeDiaSemana> grade = List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60));
+        hospital.configurarAgenda(medico, grade, QUARTA);
+        medico.desativar();
+        hospital.salvarAlteracoes();
+
+        assertSame(medico, hospital.buscarMedicoPorCpf(medico.getCpf()));
+        assertFalse(medico.isAtivo());
+
+        List<DisponibilidadeDiaSemana> novaGrade = List.of(disponibilidade(DayOfWeek.FRIDAY, 9, 30));
+        List<Consulta> consultasAnteriores = List.copyOf(medico.getAgenda().getConsultas());
+        List<StatusConsulta> statusAnteriores = consultasAnteriores.stream().map(Consulta::getStatus).toList();
+        List<LocalDate> vigenciasAnteriores = medico.getDisponibilidadesProximaSemana(QUARTA).stream()
+                .map(DisponibilidadeDiaSemana::getDataInicioVigencia).toList();
+        String jsonAnterior = Files.readString(arquivo);
+        int gravacoesAnteriores = hospital.gravacoes;
+
+        DadosInvalidosException erro = assertThrows(DadosInvalidosException.class,
+                () -> hospital.configurarAgenda(medico, novaGrade, QUARTA));
+
+        List<Consulta> consultasAtuais = medico.getAgenda().getConsultas();
+        List<DisponibilidadeDiaSemana> disponibilidadeAtual = medico.getDisponibilidadesProximaSemana(QUARTA);
+        assertAll(
+                () -> assertEquals("O médico está inativo.", erro.getMessage()),
+                () -> assertSame(medico, hospital.buscarMedicoPorCpf(medico.getCpf())),
+                () -> assertFalse(medico.isAtivo()),
+                () -> assertEquals(grade, disponibilidadeAtual),
+                () -> assertEquals(vigenciasAnteriores, disponibilidadeAtual.stream()
+                        .map(DisponibilidadeDiaSemana::getDataInicioVigencia).toList()),
+                () -> assertEquals(consultasAnteriores, consultasAtuais),
+                () -> assertEquals(statusAnteriores, consultasAtuais.stream().map(Consulta::getStatus).toList()),
+                () -> assertEquals(jsonAnterior, Files.readString(arquivo)),
+                () -> assertEquals(gravacoesAnteriores, hospital.gravacoes));
+    }
+
     private DisponibilidadeDiaSemana disponibilidade(DayOfWeek dia, int inicio, int minutos) {
         return new DisponibilidadeDiaSemana(dia, LocalTime.of(inicio, 0),
                 LocalTime.of(inicio + 8, 0), Duration.ofMinutes(minutos));
