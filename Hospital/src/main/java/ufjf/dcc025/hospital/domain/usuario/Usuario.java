@@ -12,7 +12,7 @@ import ufjf.dcc025.hospital.domain.value.Senha;
 public abstract class Usuario {
 
     protected String nome;
-    protected Cpf cpf;
+    private final Cpf cpf;
     protected Email email;
     protected Senha senha;
 
@@ -42,12 +42,8 @@ public abstract class Usuario {
         this.nome = nome;
     }
     
-    public String getCpf(){ return cpf.getNumero(); }
+    public String getCpf(){ return cpf == null ? null : cpf.getNumero(); }
     
-    public void setCpf(String novoCpf) throws DadosInvalidosException {
-        this.cpf = new Cpf(novoCpf);
-    }
-        
     public void setSenha(String novaSenha) throws DadosInvalidosException {
         this.senha = new Senha(novaSenha);
     }
@@ -61,13 +57,7 @@ public abstract class Usuario {
     }
     
     public void setEmail(String novoEmail) throws DadosInvalidosException {
-        String antigo = this.email.getEmail();
-        Email novoObj = new Email(novoEmail); // Valida formato e unicidade
-        
-        // Se o novo objeto foi criado sem disparar exception (unicidade garantida),
-        // removemos o registro do e-mail antigo da lista global.
-        Email.removerEmail(antigo);
-        this.email = novoObj;
+        this.email = new Email(novoEmail);
     }
     
     public boolean validarSenha(String senhaDigitada) {

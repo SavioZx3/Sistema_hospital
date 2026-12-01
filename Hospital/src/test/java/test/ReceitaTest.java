@@ -10,8 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.DataInvalidaException;
-import ufjf.dcc025.hospital.domain.value.Cpf;
-import ufjf.dcc025.hospital.domain.value.Email;
 import ufjf.dcc025.hospital.domain.documento.Receita;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
@@ -26,10 +24,6 @@ public class ReceitaTest {
 
     @BeforeEach
     public void setUp() throws DadosInvalidosException {
-        // Limpeza dos registros estáticos
-        Cpf.limparCpfCadastrados();
-        Email.limparEmailsCadastrados();
-
         this.hoje = LocalDate.now();
         this.mesQueVem = hoje.plusMonths(1);
 

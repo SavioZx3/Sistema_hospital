@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
-import ufjf.dcc025.hospital.domain.value.Cpf;
-import ufjf.dcc025.hospital.domain.value.Email;
 import ufjf.dcc025.hospital.domain.documento.Atestado;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
@@ -27,8 +25,6 @@ public class AtestadoTest {
     
     @BeforeEach
     public void setUp() throws DadosInvalidosException {
-        Cpf.limparCpfCadastrados();
-        Email.limparEmailsCadastrados();
 
         this.medico = criarMedicoPadrao();
         this.paciente = criarPacientePadrao();

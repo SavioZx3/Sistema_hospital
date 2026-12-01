@@ -9,7 +9,6 @@ package ufjf.dcc025.hospital.infrastructure.persistence;
 import java.util.ArrayList;
 import java.util.List;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
-import ufjf.dcc025.hospital.domain.value.Email;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.usuario.Recepcionista;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
@@ -22,14 +21,12 @@ public class HospitalData {
     private List<Paciente> pacientes;
     private List<Recepcionista> recepcionistas;
     private List<Consulta> consultas = new ArrayList<>();
-    private List<String> emailsCadastrados;
 
     public HospitalData() {
         medicos = new ArrayList<>();
         pacientes = new ArrayList<>();
         recepcionistas = new ArrayList<>();
         consultas = new ArrayList<>();
-        emailsCadastrados = new ArrayList<>();
     }
 
     public static HospitalData criarComDadosDefault() {
@@ -86,20 +83,5 @@ public class HospitalData {
 
     public void setConsultas(List<Consulta> consultas) {
         this.consultas = consultas;
-    }
-
-    public List<String> getEmailsCadastrados() {
-        return emailsCadastrados;
-    }
-
-    public void setEmailsCadastrados(List<String> emails) {
-        this.emailsCadastrados = emails != null ? new ArrayList<>(emails) : new ArrayList<>();
-        // Reconstruir HashSet estático do Email
-        Email.limparEmailsCadastrados();
-        if (emails != null) {
-            for (String e : emails) {
-                Email.adicionarEmailStatic(e); 
-            }
-        }
     }
 }

@@ -96,20 +96,10 @@ public class PacienteInterface extends BaseView {
                     throw new Exception("Senha atual incorreta");
                 }
 
-                paciente.setEndereco(
-                        txtRua.getText(),
-                        txtNum.getText(),
-                        txtBairro.getText(),
-                        txtCidade.getText()
+                hospital.atualizarDadosPaciente(
+                        paciente, txtEmail.getText(), txtRua.getText(), txtNum.getText(),
+                        txtBairro.getText(), txtCidade.getText(), new String(txtNovaSenha.getPassword())
                 );
-
-                paciente.setEmail(txtEmail.getText());
-
-                if (!new String(txtNovaSenha.getPassword()).isEmpty()) {
-                    paciente.setSenha(new String(txtNovaSenha.getPassword()));
-                }
-
-                hospital.salvarAlteracoes();
                 JOptionPane.showMessageDialog(this, "Dados atualizados com sucesso!");
                 txtSenhaAtual.setText("");
                 txtNovaSenha.setText("");

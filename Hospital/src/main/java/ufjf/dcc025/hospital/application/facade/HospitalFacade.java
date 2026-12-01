@@ -20,6 +20,8 @@ import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.usuario.Usuario;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
+import ufjf.dcc025.hospital.domain.value.Email;
+import ufjf.dcc025.hospital.domain.value.Senha;
 
 public class HospitalFacade {
 
@@ -114,6 +116,7 @@ public class HospitalFacade {
     // ========================== GESTÃO DE USUÁRIOS ==========================
     public void cadastrarMedico(Medico medico) {
         validarUnicidadeCpf(medico.getCpf());
+        validarUnicidadeEmail(medico.getEmail(), null);
         dados.getMedicos().add(medico);
         sincronizarConsultas();
         salvarAlteracoes();
@@ -121,8 +124,35 @@ public class HospitalFacade {
 
     public void cadastrarPaciente(Paciente paciente) {
         validarUnicidadeCpf(paciente.getCpf());
+        validarUnicidadeEmail(paciente.getEmail(), null);
         dados.getPacientes().add(paciente);
         salvarAlteracoes();
+    }
+
+    public void alterarEmail(Paciente paciente, String novoEmail) {
+        Email email = validarNovoEmail(paciente, novoEmail);
+        paciente.setEmail(email.getEmail());
+        salvarAlteracoes();
+    }
+
+    public void atualizarDadosPaciente(Paciente paciente, String novoEmail,
+            String rua, String numero, String bairro, String cidade, String novaSenha) {
+        Email email = validarNovoEmail(paciente, novoEmail);
+        Senha senha = novaSenha.isEmpty() ? null : new Senha(novaSenha);
+
+        paciente.setEndereco(cidade, bairro, rua, numero);
+        paciente.setEmail(email.getEmail());
+        if (senha != null) {
+            paciente.setSenha(senha.getInfo());
+        }
+        salvarAlteracoes();
+    }
+
+    private Email validarNovoEmail(Paciente paciente, String novoEmail) {
+        validarPacienteGerenciado(paciente);
+        Email email = new Email(novoEmail);
+        validarUnicidadeEmail(email, paciente);
+        return email;
     }
 
     public void internar(Paciente paciente) {
@@ -144,11 +174,17 @@ public class HospitalFacade {
     }
 
     private void validarUnicidadeCpf(String cpf) {
-        String cpfLimpo = cpf.replaceAll("[^0-9]", "");
-
         for (Usuario u : getTodosUsuarios()) {
-            if (u.getCpf().replaceAll("[^0-9]", "").equals(cpfLimpo)) {
+            if (u.getCpf().equals(cpf)) {
                 throw new DadosInvalidosException("Já existe um usuário cadastrado com este CPF.");
+            }
+        }
+    }
+
+    private void validarUnicidadeEmail(Email email, Usuario usuarioIgnorado) {
+        for (Usuario usuario : getTodosUsuarios()) {
+            if (usuario != usuarioIgnorado && usuario.getEmail().equals(email)) {
+                throw new DadosInvalidosException("Já existe um usuário cadastrado com este e-mail.");
             }
         }
     }

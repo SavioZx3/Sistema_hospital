@@ -5,11 +5,8 @@ package test;
         Sávio Machado Lima Matrícula: 202435014
  */
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
-import ufjf.dcc025.hospital.domain.value.Cpf;
-import ufjf.dcc025.hospital.domain.value.Email;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
 public class UsuarioTest {
@@ -24,13 +21,6 @@ public class UsuarioTest {
     private final String bairroPadrao = "Centro";
     private final String ruaPadrao = "Rua A";
     private final String numPadrao = "100";
-
-    @BeforeEach
-    public void setUp() {
-        // Limpeza essencial para evitar erros de duplicidade nos testes estáticos
-        Cpf.limparCpfCadastrados();
-        Email.limparEmailsCadastrados();
-    }
 
     /**
      * Método auxiliar seguindo a assinatura do Paciente:
