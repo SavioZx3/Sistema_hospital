@@ -210,6 +210,15 @@ public class HospitalFacade {
     }
 
     public void agendarConsultaNaAgenda(Paciente paciente, Medico medico, Consulta consulta) {
+        validarPacienteGerenciado(paciente);
+        validarConsultaGerenciada(consulta);
+        if (medico != consulta.getMedico()) {
+            throw new DadosInvalidosException("A consulta não pertence ao médico informado.");
+        }
+        if (!medico.isAtivo()) {
+            throw new DadosInvalidosException("O médico está inativo.");
+        }
+
         medico.getAgenda().marcarConsulta(consulta, paciente);
 
         if (!dados.getConsultas().contains(consulta)) {
