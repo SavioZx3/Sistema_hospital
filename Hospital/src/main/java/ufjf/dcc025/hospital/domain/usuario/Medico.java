@@ -62,28 +62,35 @@ public class Medico extends Usuario {
 
     // Disponibilidade
     public void atualizarDisponibilidadeSemanal(List<DisponibilidadeDiaSemana> novaDisponibilidade) {
+        atualizarDisponibilidadeSemanal(novaDisponibilidade, LocalDate.now());
+    }
+
+    public void atualizarDisponibilidadeSemanal(List<DisponibilidadeDiaSemana> novaDisponibilidade,
+            LocalDate dataReferencia) {
         validarDisponibilidadeSemanal(novaDisponibilidade);
-        LocalDate proximaVigencia = calcularProximaSegunda();
+        LocalDate proximaVigencia = calcularProximaSegunda(dataReferencia);
 
-        List<DisponibilidadeDiaSemana> paraRemover = new ArrayList<>();
-        for (DisponibilidadeDiaSemana d : disponibilidadeSemanal) {
-            if (d.getDataInicioVigencia() != null && d.getDataInicioVigencia().equals(proximaVigencia)) {
-                paraRemover.add(d);
-            }
-        }
-        disponibilidadeSemanal.removeAll(paraRemover);
-
+        List<DisponibilidadeDiaSemana> disponibilidadeDaVigencia = new ArrayList<>();
         for (DisponibilidadeDiaSemana d : novaDisponibilidade) {
-            d.definirDataInicioVigencia(proximaVigencia);
-            disponibilidadeSemanal.add(d);
+            DisponibilidadeDiaSemana disponibilidade = new DisponibilidadeDiaSemana(
+                    d.getDiaSemana(), d.getHorarioInicio(), d.getHorarioFim(), d.getDuracaoConsulta());
+            disponibilidade.definirDataInicioVigencia(proximaVigencia);
+            disponibilidadeDaVigencia.add(disponibilidade);
         }
+
+        disponibilidadeSemanal.removeIf(d -> proximaVigencia.equals(d.getDataInicioVigencia()));
+        disponibilidadeSemanal.addAll(disponibilidadeDaVigencia);
     }
 
     public List<DisponibilidadeDiaSemana> getDisponibilidadesProximaSemana() {
-        LocalDate proximaSegunda = calcularProximaSegunda();
+        return getDisponibilidadesProximaSemana(LocalDate.now());
+    }
+
+    public List<DisponibilidadeDiaSemana> getDisponibilidadesProximaSemana(LocalDate dataReferencia) {
+        LocalDate proximaSegunda = calcularProximaSegunda(dataReferencia);
         List<DisponibilidadeDiaSemana> resultado = new ArrayList<>();
         for (DisponibilidadeDiaSemana d : disponibilidadeSemanal) {
-            if (d.getDataInicioVigencia() != null && d.getDataInicioVigencia().equals(proximaSegunda)) {
+            if (proximaSegunda.equals(d.getDataInicioVigencia())) {
                 resultado.add(d);
             }
         }
@@ -119,8 +126,8 @@ public class Medico extends Usuario {
         }
     }
 
-    private LocalDate calcularProximaSegunda() {
-        return LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+    public static LocalDate calcularProximaSegunda(LocalDate dataReferencia) {
+        return dataReferencia.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     }
 
     @Override

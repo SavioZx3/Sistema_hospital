@@ -106,12 +106,7 @@ public class ConfigurarAgendaView extends JDialog {
         }
 
         try {
-            // Atualiza os dados no objeto Medico
-            medico.atualizarDisponibilidadeSemanal(disponibilidades);
-            medico.getAgenda().carregarNovaGrade(disponibilidades);
-
-            // Persistência física no JSON através do hospital
-            hospital.salvarAlteracoes();
+            hospital.configurarAgenda(medico, disponibilidades);
 
             JOptionPane.showMessageDialog(this, "Agenda gerada e salva com sucesso!");
             dispose();
