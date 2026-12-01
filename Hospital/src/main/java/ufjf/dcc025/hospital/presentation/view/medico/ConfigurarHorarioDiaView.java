@@ -7,7 +7,10 @@ package ufjf.dcc025.hospital.presentation.view.medico;
 */
 
 import javax.swing.*;
+import javax.swing.text.DefaultFormatterFactory;
+import javax.swing.text.NumberFormatter;
 import java.awt.*;
+import java.text.ParseException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -18,6 +21,11 @@ import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 
 
 public class ConfigurarHorarioDiaView extends JDialog {
+
+    private static final int DURACAO_MINIMA = 10;
+    private static final int DURACAO_MAXIMA = 120;
+    private static final String DURACAO_INVALIDA =
+            "A duração da consulta deve ser um número inteiro entre 10 e 120 minutos.";
 
     private DisponibilidadeDiaSemana resultado;
     private final DayOfWeek dia;
@@ -49,7 +57,7 @@ public class ConfigurarHorarioDiaView extends JDialog {
         add(spFim);
 
         add(new JLabel("Duração (min):"));
-        spDuracao = new JSpinner(new SpinnerNumberModel(30, 10, 120, 5));
+        spDuracao = criarSpinnerDuracao();
         add(spDuracao);
 
         if (anterior != null) {
@@ -71,8 +79,34 @@ public class ConfigurarHorarioDiaView extends JDialog {
         return spinner;
     }
 
+    static JSpinner criarSpinnerDuracao() {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(30, DURACAO_MINIMA, DURACAO_MAXIMA, 5));
+        JFormattedTextField campo = ((JSpinner.NumberEditor) spinner.getEditor()).getTextField();
+        campo.setFormatterFactory(new DefaultFormatterFactory(new NumberFormatter() {
+            @Override
+            public Object stringToValue(String texto) throws ParseException {
+                if (texto.matches("[0-9]+")) {
+                    try {
+                        int minutos = Integer.parseInt(texto);
+                        if (minutos >= DURACAO_MINIMA && minutos <= DURACAO_MAXIMA) {
+                            return minutos;
+                        }
+                    } catch (NumberFormatException ex) {
+                        throw new ParseException(DURACAO_INVALIDA, 0);
+                    }
+                }
+                throw new ParseException(DURACAO_INVALIDA, 0);
+            }
+        }));
+        // Salvar precisa validar o texto digitado, mesmo após o campo perder o foco.
+        campo.setFocusLostBehavior(JFormattedTextField.PERSIST);
+        return spinner;
+    }
+
     private void salvar() {
         try {
+            spDuracao.commitEdit();
+            int duracao = (int) spDuracao.getValue();
             LocalTime inicio = LocalTime.parse(
                     new JSpinner.DateEditor(spInicio, "HH:mm")
                             .getFormat().format(spInicio.getValue()));
@@ -80,8 +114,6 @@ public class ConfigurarHorarioDiaView extends JDialog {
             LocalTime fim = LocalTime.parse(
                     new JSpinner.DateEditor(spFim, "HH:mm")
                             .getFormat().format(spFim.getValue()));
-
-            int duracao = (int) spDuracao.getValue();
 
             resultado = new DisponibilidadeDiaSemana(
                     dia, inicio, fim, Duration.ofMinutes(duracao));
