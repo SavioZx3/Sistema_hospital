@@ -128,6 +128,13 @@ public class Historico {
             }
         }
 
+        if (!exames.isEmpty()) {
+            sb.append("\n--- EXAMES ---\n");
+            for (Exame e : exames) {
+                sb.append(e.toString()).append("\n\n");
+            }
+        }
+
         return sb.toString();
     }
 
