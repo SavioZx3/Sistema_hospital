@@ -37,13 +37,7 @@ public class PacienteInterface extends BaseView {
     // ======================= TOPO =======================
 
     private JPanel criarTopoPaciente() {
-        JPanel topo = criarTopo("Paciente: " + paciente.getNome());
-
-        JButton btnLogout = new JButton("Logout");
-        btnLogout.addActionListener(e -> executarLogout());
-
-        topo.add(btnLogout, BorderLayout.EAST);
-        return topo;
+        return criarTopo("Paciente: " + paciente.getNome());
     }
 
     // ======================= ABAS =======================

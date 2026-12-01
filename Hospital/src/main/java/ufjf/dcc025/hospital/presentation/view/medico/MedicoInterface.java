@@ -68,16 +68,12 @@ public class MedicoInterface extends BaseView {
             agendaView.atualizar();
         });
 
-        JButton btnLogout = new JButton("Logout");
-        btnLogout.addActionListener(e -> executarLogout());
+        JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        acoes.setOpaque(false);
+        acoes.add(especialidade);
+        acoes.add(btnConfigAgenda);
 
-        JPanel direita = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        direita.setOpaque(false);
-        direita.add(especialidade);
-        direita.add(btnConfigAgenda);
-        direita.add(btnLogout);
-
-        topo.add(direita, BorderLayout.EAST);
+        topo.add(acoes, BorderLayout.CENTER);
         return topo;
     }
 
