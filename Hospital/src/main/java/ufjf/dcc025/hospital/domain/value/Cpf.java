@@ -5,45 +5,35 @@
  */
 package ufjf.dcc025.hospital.domain.value;
 
-import java.util.HashSet;
-import java.util.Set;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
-
 public class Cpf {
- 
-    // Lista estática que guarda todos os números de CPF já criados no sistema
-    private static final Set<String> cpfsCadastrados = new HashSet<>();
-    
+
     private final String numero;
-    
-    
-    public Cpf(String cpf)throws DadosInvalidosException{
-        if (cpf == null || cpf.trim().isEmpty()) {
-            throw new DadosInvalidosException("CPF não pode ser nulo");
+
+    public Cpf(String cpf) throws DadosInvalidosException {
+        String entrada = cpf == null ? "" : cpf.strip();
+        // Regra acadêmica: valida apenas o formato, aceitando CPFs fictícios.
+        if (!entrada.matches("[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}")) {
+            throw new DadosInvalidosException("CPF deve conter 11 dígitos, com ou sem a máscara XXX.XXX.XXX-XX.");
         }
-        
-        String cpfLimpo = cpf.replaceAll("[^0-9]", "");
-        
-        if(cpfLimpo.length() != 11){
-            throw new DadosInvalidosException("CPF deve conter exatamente 11 dígitos numéricos.");
-        }
-        
-        if(cpfsCadastrados.contains(cpfLimpo)){
-            throw new DadosInvalidosException("Este CPF já está cadastrado no sistema.");
-        }
-        
-        // se passou em tudo salva e adiciona a lista
-        numero = cpfLimpo;  
-        cpfsCadastrados.add(cpfLimpo);
+        numero = entrada.replace(".", "").replace("-", "");
     }
-    
-    public String getNumero(){ return numero; }
-    
-    public static void limparCpfCadastrados() {
-        cpfsCadastrados.clear();
+
+    public String getNumero() {
+        return numero;
     }
-    
+
+    @Override
+    public boolean equals(Object outro) {
+        return outro instanceof Cpf valor && numero.equals(valor.numero);
+    }
+
+    @Override
+    public int hashCode() {
+        return numero.hashCode();
+    }
+
     @Override
     public String toString() {
         return numero;

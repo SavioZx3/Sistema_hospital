@@ -175,6 +175,7 @@ Hospital/
 - Os dados são armazenados localmente em arquivos JSON.
 - O arquivo de persistência é gerado automaticamente na primeira execução.
 - Os usuários padrão são destinados aos testes e à avaliação acadêmica.
+- Por decisão do projeto acadêmico, o CPF é validado apenas pelo formato. O sistema aceita sequências repetidas e CPFs com dígitos verificadores fictícios para facilitar a criação de dados de teste. O CPF é armazenado com 11 dígitos e permanece fixo após o cadastro porque identifica o usuário nos vínculos de consultas e documentos.
 
 
 ---

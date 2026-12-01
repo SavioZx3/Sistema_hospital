@@ -88,7 +88,7 @@ public class CadastroMedicoInterface extends BaseView {
 
     private void salvar() {
         String nome = txtNome.getText().trim();
-        String cpf = txtCpf.getText().replaceAll("[^0-9]", "");
+        String cpf = txtCpf.getText().strip();
         String email = txtEmail.getText().trim();
         Especialidade especialidade = (Especialidade) comboEspecialidade.getSelectedItem();
         String senha = new String(txtSenha.getPassword());

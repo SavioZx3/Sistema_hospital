@@ -9,6 +9,7 @@ package ufjf.dcc025.hospital.infrastructure.persistence;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonIOException;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
@@ -20,6 +21,10 @@ import com.google.gson.stream.MalformedJsonException;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
+import ufjf.dcc025.hospital.domain.usuario.Usuario;
+import ufjf.dcc025.hospital.domain.value.Cpf;
+import ufjf.dcc025.hospital.domain.value.Email;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
 import java.io.EOFException;
 import java.io.FileReader;
@@ -33,7 +38,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
@@ -49,7 +56,6 @@ public class Persistencia {
 
     public static final Path CAMINHO_ARQUIVO = Path.of("database", "hospital_dados.json");
 
-    // Gson configurado para LocalDate, LocalTime e Duration
     private static final Gson gson = new GsonBuilder()
             // LocalDate
             .registerTypeAdapter(LocalDate.class, (JsonDeserializer<LocalDate>) (json, type, context) -> LocalDate.parse(json.getAsString()))
@@ -66,8 +72,34 @@ public class Persistencia {
                     throw new JsonParseException(e);
                 }
             })
+            .registerTypeAdapter(Cpf.class, (JsonDeserializer<Cpf>) (json, type, context) -> lerCpf(json))
+            .registerTypeAdapter(Email.class, (JsonDeserializer<Email>) (json, type, context) -> lerEmail(json))
             .setPrettyPrinting()
             .create();
+
+    private static Cpf lerCpf(JsonElement json) {
+        try {
+            return new Cpf(lerCampoTexto(json, "numero"));
+        } catch (DadosInvalidosException e) {
+            throw new JsonParseException("CPF cadastral inválido.", e);
+        }
+    }
+
+    private static Email lerEmail(JsonElement json) {
+        try {
+            return new Email(lerCampoTexto(json, "endereco"));
+        } catch (DadosInvalidosException e) {
+            throw new JsonParseException("E-mail cadastral inválido.", e);
+        }
+    }
+
+    private static String lerCampoTexto(JsonElement json, String campo) {
+        JsonElement valor = json.isJsonObject() ? json.getAsJsonObject().get(campo) : null;
+        if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isString()) {
+            throw new JsonParseException("Campo cadastral ausente ou inválido: " + campo + ".");
+        }
+        return valor.getAsString();
+    }
 
     /**
      * Salva os dados do hospital no arquivo JSON. Cria a pasta "database" se
@@ -148,7 +180,7 @@ public class Persistencia {
                     && !(causa instanceof EOFException || causa instanceof MalformedJsonException)) {
                 throw new UncheckedIOException(ERRO_CARREGAMENTO, causa);
             }
-            throw new JsonParseException(ERRO_CARREGAMENTO + " O JSON é inválido.", e);
+            throw new JsonParseException(ERRO_CARREGAMENTO + " " + e.getMessage(), e);
         }
     }
 
@@ -158,9 +190,24 @@ public class Persistencia {
         }
 
         if (dados.getMedicos() == null || dados.getPacientes() == null
-                || dados.getRecepcionistas() == null || dados.getConsultas() == null
-                || dados.getEmailsCadastrados() == null) {
+                || dados.getRecepcionistas() == null || dados.getConsultas() == null) {
             throw new JsonParseException(ERRO_CARREGAMENTO + " Uma coleção essencial está nula.");
+        }
+
+        Set<String> cpfs = new HashSet<>();
+        Set<Email> emails = new HashSet<>();
+        for (List<? extends Usuario> usuarios : List.of(dados.getMedicos(), dados.getPacientes(), dados.getRecepcionistas())) {
+            for (Usuario usuario : usuarios) {
+                if (usuario == null || usuario.getCpf() == null || usuario.getEmail() == null) {
+                    throw new JsonParseException(ERRO_CARREGAMENTO + " Usuário, CPF ou e-mail ausente.");
+                }
+                if (!cpfs.add(usuario.getCpf())) {
+                    throw new JsonParseException(ERRO_CARREGAMENTO + " CPF cadastral duplicado.");
+                }
+                if (!emails.add(usuario.getEmail())) {
+                    throw new JsonParseException(ERRO_CARREGAMENTO + " E-mail cadastral duplicado.");
+                }
+            }
         }
     }
 
