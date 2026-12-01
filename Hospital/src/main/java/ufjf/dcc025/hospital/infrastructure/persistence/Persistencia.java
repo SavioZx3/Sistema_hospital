@@ -33,6 +33,9 @@ import java.util.List;
 
 public class Persistencia {
 
+    private static final String ERRO_GRAVACAO = "Não foi possível salvar os dados do hospital. "
+            + "As alterações podem permanecer apenas em memória. A gravação no arquivo não foi confirmada.";
+
     public static final Path CAMINHO_ARQUIVO = Path.of("database", "hospital_dados.json");
 
     // Gson configurado para LocalDate, LocalTime e Duration
@@ -71,10 +74,10 @@ public class Persistencia {
                 gson.toJson(dados, writer);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("Erro ao salvar os dados do hospital.", e);
+            throw new UncheckedIOException(ERRO_GRAVACAO, e);
         } catch (JsonIOException e) {
             if (e.getCause() instanceof IOException causa) {
-                throw new UncheckedIOException("Erro ao salvar os dados do hospital.", causa);
+                throw new UncheckedIOException(ERRO_GRAVACAO, causa);
             }
             throw e;
         }

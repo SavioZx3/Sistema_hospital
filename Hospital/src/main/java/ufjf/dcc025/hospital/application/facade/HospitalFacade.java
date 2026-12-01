@@ -6,9 +6,12 @@ package ufjf.dcc025.hospital.application.facade;
     Sávio Machado Lima Matrícula: 202435014
 */
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.UsuarioNaoEncontradoException;
 import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
@@ -22,6 +25,7 @@ public class HospitalFacade {
 
     private final HospitalData dados;
     private final Path caminhoDados;
+    private final Set<Consulta> atendimentosEmAndamentoSalvos = new HashSet<>();
 
     public HospitalFacade() {
         this(Persistencia.CAMINHO_ARQUIVO);
@@ -32,6 +36,7 @@ public class HospitalFacade {
         this.dados = Persistencia.carregar(caminhoDados);
 
         sincronizarConsultas();
+        registrarAtendimentosSalvos();
     }
 
     private void sincronizarConsultas() {
@@ -44,7 +49,25 @@ public class HospitalFacade {
 
     // ========================== GESTÃO DE DOCUMENTOS ==========================
     public void salvarAlteracoes() {
-        Persistencia.salvar(dados, caminhoDados);
+        try {
+            Persistencia.salvar(dados, caminhoDados);
+        } catch (UncheckedIOException e) {
+            // Uma falha de escrita pode deixar o arquivo incompleto.
+            atendimentosEmAndamentoSalvos.clear();
+            throw e;
+        }
+        registrarAtendimentosSalvos();
+    }
+
+    private void registrarAtendimentosSalvos() {
+        atendimentosEmAndamentoSalvos.clear();
+        for (Medico medico : dados.getMedicos()) {
+            for (Consulta consulta : medico.getAgenda().getConsultas()) {
+                if (consulta.isEmAndamento()) {
+                    atendimentosEmAndamentoSalvos.add(consulta);
+                }
+            }
+        }
     }
 
     // ========================== BUSCAS E GESTAO ==========================
@@ -144,7 +167,9 @@ public class HospitalFacade {
     public void iniciarAtendimento(Consulta consulta) {
         validarConsultaGerenciada(consulta);
         consulta.iniciarOuRetomar();
-        salvarAlteracoes();
+        if (!atendimentosEmAndamentoSalvos.contains(consulta)) {
+            salvarAlteracoes();
+        }
     }
 
     public void emitirReceita(Consulta consulta) {

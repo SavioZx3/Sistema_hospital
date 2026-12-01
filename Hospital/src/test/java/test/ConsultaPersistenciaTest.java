@@ -240,6 +240,53 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
     }
 
     @Test
+    void retomaAtendimentoPersistidoSemEscreverNoArquivo() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        hospital.iniciarAtendimento(consulta);
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        Consulta retomada = recarregado.getConsultas().get(0);
+        Path copia = Files.move(arquivo, pasta.resolve("hospital-salvo.json"));
+        Files.createDirectory(arquivo);
+
+        assertDoesNotThrow(() -> hospital.iniciarAtendimento(consulta));
+        assertDoesNotThrow(() -> recarregado.iniciarAtendimento(retomada));
+        assertTrue(Files.isDirectory(arquivo));
+        assertTrue(Persistencia.carregar(copia).getConsultas().get(0).isEmAndamento());
+    }
+
+    @Test
+    void tentaGravarNovamenteQuandoInicioAnteriorFalhou() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        Path copia = Files.move(arquivo, pasta.resolve("hospital-salvo.json"));
+        Files.createDirectory(arquivo);
+
+        UncheckedIOException erro = assertThrows(UncheckedIOException.class,
+                () -> hospital.iniciarAtendimento(consulta));
+        assertTrue(erro.getMessage().contains("apenas em memória"));
+        assertTrue(consulta.isEmAndamento());
+        assertTrue(Persistencia.carregar(copia).getConsultas().get(0).isAgendada());
+        assertThrows(UncheckedIOException.class, () -> hospital.iniciarAtendimento(consulta));
+
+        Files.delete(arquivo);
+        Files.move(copia, arquivo);
+        hospital.iniciarAtendimento(consulta);
+
+        assertTrue(Persistencia.carregar(arquivo).getConsultas().get(0).isEmAndamento());
+    }
+
+    @Test
+    void rejeitaInicioEmEstadosInvalidos() {
+        assertThrows(IllegalStateException.class, () -> hospital.iniciarAtendimento(consulta));
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        hospital.iniciarAtendimento(consulta);
+        hospital.concluirAtendimento(consulta);
+
+        assertThrows(IllegalStateException.class, () -> hospital.iniciarAtendimento(consulta));
+        assertTrue(Persistencia.carregar(arquivo).getConsultas().get(0).isRealizada());
+    }
+
+    @Test
     void rejeitaEntidadesNaoGerenciadasSemAlterarDados() throws IOException {
         HospitalFacade outraInstancia = new HospitalFacade(arquivo);
         Consulta consultaExterna = consultaDaAgenda(outraInstancia.buscarMedicoPorCpf(medico.getCpf()));
