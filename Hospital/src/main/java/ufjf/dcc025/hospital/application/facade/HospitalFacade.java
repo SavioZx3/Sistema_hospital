@@ -290,6 +290,9 @@ public class HospitalFacade {
 
     // ========================== AUTENTICAÇÃO E LISTAGEM ==========================
     public Usuario autenticar(String email, String senha) {
+        if (email == null || email.isBlank()) {
+            throw new DadosInvalidosException("O email deve ser informado.");
+        }
         List<Usuario> todos = new ArrayList<>();
         todos.addAll(dados.getMedicos());
         todos.addAll(dados.getPacientes());
