@@ -28,8 +28,23 @@ public class Historico {
 
     // Métodos para Adicionar
     public void adicionaConsulta(Consulta consulta) {
-        if (consulta != null) {
+        if (consulta != null && consulta.isRealizada()
+                && consultas.stream().noneMatch(c -> c != null && c.isRealizada()
+                        && c.mesmoAtendimento(consulta))) {
             this.consultas.add(consulta);
+        }
+    }
+
+    public void removerAgendamentoCancelado(Consulta consulta) {
+        // Somente o agendamento legado que está sendo cancelado.
+        consultas.removeIf(c -> c != null && c.isAgendada() && c.mesmoAtendimento(consulta));
+    }
+
+    public void reconstruirConsultas(List<Medico> medicos, List<Paciente> pacientes) {
+        for (Consulta consulta : consultas) {
+            if (consulta != null) {
+                consulta.reconstruirReferencias(medicos, pacientes);
+            }
         }
     }
 
@@ -53,7 +68,13 @@ public class Historico {
 
     // Getters retornando cópias para segurança
     public List<Consulta> getConsultas() {
-        return new ArrayList<>(this.consultas);
+        List<Consulta> realizadas = new ArrayList<>();
+        for (Consulta consulta : consultas) {
+            if (consulta != null && consulta.isRealizada()) {
+                realizadas.add(consulta);
+            }
+        }
+        return realizadas;
     }
 
     public List<Exame> getExames() {
@@ -70,7 +91,8 @@ public class Historico {
 
     @Override
     public String toString() {
-        if (consultas.isEmpty() && exames.isEmpty() && atestados.isEmpty() && receitas.isEmpty()) {
+        List<Consulta> realizadas = getConsultas();
+        if (realizadas.isEmpty() && exames.isEmpty() && atestados.isEmpty() && receitas.isEmpty()) {
             return "Nenhum registro encontrado no histórico.";
         }
 
@@ -80,9 +102,9 @@ public class Historico {
         sb.append("=== HISTÓRICO CLÍNICO ===\n\n");
 
         // Adicionando as Consultas (Importante para ver quem atendeu e quando)
-        if (!consultas.isEmpty()) {
+        if (!realizadas.isEmpty()) {
             sb.append("--- CONSULTAS REALIZADAS ---\n");
-            for (Consulta c : consultas) {
+            for (Consulta c : realizadas) {
                 sb.append(String.format("- %s | Médico: %s | Status: %s\n",
                         c.getData().format(dtf),
                         c.getMedico().getNome(),

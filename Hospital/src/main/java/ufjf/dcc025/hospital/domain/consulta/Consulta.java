@@ -9,12 +9,14 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.DataInvalidaException;
 import ufjf.dcc025.hospital.domain.documento.Atestado;
 import ufjf.dcc025.hospital.domain.documento.Exame;
 import ufjf.dcc025.hospital.domain.documento.Receita;
+import ufjf.dcc025.hospital.domain.usuario.Historico;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
@@ -58,11 +60,21 @@ public class Consulta {
                         .filter(m -> m.getCpf().equals(medicoCpf))
                         .findFirst().orElse(null);
         }
-        if (pacienteCpf != null) {
-            this.paciente = pacientes.stream()
-                    .filter(p -> p.getCpf().equals(pacienteCpf))
-                    .findFirst().orElse(null);
-        }     
+        if (isDisponivel()) {
+            this.pacienteCpf = null;
+        }
+        this.paciente = pacienteCpf == null ? null : pacientes.stream()
+                .filter(p -> p.getCpf().equals(pacienteCpf))
+                .findFirst().orElse(null);
+    }
+
+    public boolean mesmoAtendimento(Consulta outra) {
+        return this == outra || (outra != null
+                && pacienteCpf != null && pacienteCpf.equals(outra.pacienteCpf)
+                && medicoCpf != null && medicoCpf.equals(outra.medicoCpf)
+                && Objects.equals(data, outra.data)
+                && Objects.equals(horarioInicio, outra.horarioInicio)
+                && Objects.equals(horarioFim, outra.horarioFim));
     }
 
     // ================= Getters (Restaurados para compatibilidade) ================= //
@@ -107,12 +119,22 @@ public class Consulta {
 
     public void marcarConcluida() throws IllegalStateException {
         if(!isEmAndamento()) throw new IllegalStateException("Consulta não está em andamento.");
+        Historico historico = paciente == null ? null : paciente.getHistorico();
+        if (historico == null) {
+            throw new IllegalStateException("Consulta sem histórico do paciente associado.");
+        }
+
         this.status = StatusConsulta.REALIZADA;
+        historico.adicionaConsulta(this);
     }
 
     public void cancelarConsulta() throws IllegalStateException {
         if(!isAgendada()) throw new IllegalStateException("Só cancela se estiver agendada.");
+        if (paciente != null && paciente.getHistorico() != null) {
+            paciente.getHistorico().removerAgendamentoCancelado(this);
+        }
         this.paciente = null;
+        this.pacienteCpf = null;
         this.status = StatusConsulta.DISPONIVEL;
         this.medico.getAgenda().notificarCancelamento();
     }

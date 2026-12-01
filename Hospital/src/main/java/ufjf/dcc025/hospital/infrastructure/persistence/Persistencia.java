@@ -23,14 +23,15 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 public class Persistencia {
 
-    private static final String CAMINHO_ARQUIVO = "database/hospital_dados.json";
+    public static final Path CAMINHO_ARQUIVO = Path.of("database", "hospital_dados.json");
 
     // Gson configurado para LocalDate, LocalTime e Duration
     private static final Gson gson = new GsonBuilder()
@@ -57,10 +58,14 @@ public class Persistencia {
      * não existir.
      */
     public static void salvar(Object dados) {
-        try {
-            Files.createDirectories(Paths.get("database"));
+        salvar(dados, CAMINHO_ARQUIVO);
+    }
 
-            try (FileWriter writer = new FileWriter(CAMINHO_ARQUIVO)) {
+    public static void salvar(Object dados, Path caminho) {
+        try {
+            Files.createDirectories(caminho.toAbsolutePath().getParent());
+
+            try (FileWriter writer = new FileWriter(caminho.toFile())) {
                 gson.toJson(dados, writer);
             }
         } catch (IOException e) {
@@ -73,24 +78,23 @@ public class Persistencia {
      * estiver inválido, cria dados default.
      */
     public static HospitalData carregar() {
-        File arquivo = new File(CAMINHO_ARQUIVO);
+        return carregar(CAMINHO_ARQUIVO);
+    }
+
+    public static HospitalData carregar(Path caminho) {
+        File arquivo = caminho.toFile();
 
         if (!arquivo.exists()) {
             HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-            salvar(dadosDefault);
+            salvar(dadosDefault, caminho);
             return dadosDefault;
         }
 
-        try (FileReader reader = new FileReader(CAMINHO_ARQUIVO)) {
+        try (FileReader reader = new FileReader(arquivo)) {
 
             HospitalData dadosCarregados = gson.fromJson(reader, HospitalData.class);
 
-            //Reconstruir consultas globais
-            for (Consulta c : dadosCarregados.getConsultas()) {
-                c.reconstruirReferencias(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
-            }
-
-            //Reconstruir consultas da agenda do médico
+            // Reconstruir primeiro as consultas da agenda, usadas no atendimento.
             for (Medico m : dadosCarregados.getMedicos()) {
                 if (m.getAgenda() != null) {
                     m.getAgenda().setMedico(m);
@@ -100,26 +104,39 @@ public class Persistencia {
                 }
             }
 
-            //RECONSTRUIR CONSULTAS DO HISTÓRICO DO PACIENTE
+            dadosCarregados.getConsultas().replaceAll(c -> reconciliarConsulta(c, dadosCarregados));
+
             for (Paciente p : dadosCarregados.getPacientes()) {
                 if (p.getHistorico() != null) {
-                    for (Consulta c : p.getHistorico().getConsultas()) {
-                        c.reconstruirReferencias(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
-                    }
+                    p.getHistorico().reconstruirConsultas(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
                 }
             }
 
             if (dadosCarregados == null) {
                 HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-                salvar(dadosDefault);
+                salvar(dadosDefault, caminho);
                 return dadosDefault;
             }
             return dadosCarregados;
-        } catch (IOException | com.google.gson.JsonParseException e) {
+        } catch (IOException | JsonParseException e) {
             // Em caso de erro de leitura ou JSON inválido, retorna dados default
             HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-            salvar(dadosDefault);
+            salvar(dadosDefault, caminho);
             return dadosDefault;
         }
+    }
+
+    private static Consulta reconciliarConsulta(Consulta consulta, HospitalData dados) {
+        consulta.reconstruirReferencias(dados.getMedicos(), dados.getPacientes());
+        Medico medico = consulta.getMedico();
+        if (consulta.isDisponivel() || medico == null || medico.getAgenda() == null) {
+            return consulta;
+        }
+
+        List<Consulta> correspondencias = medico.getAgenda().getConsultas().stream()
+                .filter(c -> c.getStatus() == consulta.getStatus() && c.mesmoAtendimento(consulta))
+                .limit(2)
+                .toList();
+        return correspondencias.size() == 1 ? correspondencias.get(0) : consulta;
     }
 }

@@ -273,7 +273,6 @@ public class AtendimentoMedicoView extends JDialog {
     private void concluir() {
         try {
             consulta.marcarConcluida();
-            consulta.getPaciente().getHistorico().adicionaConsulta(consulta);
 
             if (onFinalizar != null) {
                 onFinalizar.run();
