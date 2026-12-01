@@ -10,20 +10,24 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonIOException;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.google.gson.stream.MalformedJsonException;
 
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
-import com.google.gson.JsonParseException;
-
-import java.io.File;
+import java.io.EOFException;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -31,10 +35,17 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
+
 public class Persistencia {
 
     private static final String ERRO_GRAVACAO = "Não foi possível salvar os dados do hospital. "
             + "As alterações podem permanecer apenas em memória. A gravação no arquivo não foi confirmada.";
+
+    private static final String ERRO_CARREGAMENTO = "Não foi possível carregar os dados do hospital. "
+            + "O arquivo original não foi sobrescrito.";
 
     public static final Path CAMINHO_ARQUIVO = Path.of("database", "hospital_dados.json");
 
@@ -67,10 +78,16 @@ public class Persistencia {
     }
 
     public static void salvar(Object dados, Path caminho) {
+        salvar(dados, caminho, false);
+    }
+
+    private static void salvar(Object dados, Path caminho, boolean somenteNovoArquivo) {
         try {
             Files.createDirectories(caminho.toAbsolutePath().getParent());
 
-            try (FileWriter writer = new FileWriter(caminho.toFile())) {
+            try (Writer writer = somenteNovoArquivo
+                    ? new OutputStreamWriter(Files.newOutputStream(caminho, CREATE_NEW, WRITE))
+                    : new FileWriter(caminho.toFile())) {
                 gson.toJson(dados, writer);
             }
         } catch (IOException e) {
@@ -84,61 +101,93 @@ public class Persistencia {
     }
 
     /**
-     * Carrega os dados do hospital do arquivo JSON. Se o arquivo não existir ou
-     * estiver inválido, cria dados default.
+     * Carrega os dados do hospital e cria dados padrão somente se o arquivo não existir.
      */
     public static HospitalData carregar() {
         return carregar(CAMINHO_ARQUIVO);
     }
 
+    /**
+     * Carrega e reconstrói os dados do arquivo informado.
+     *
+     * @throws UncheckedIOException se a leitura ou a gravação inicial falhar
+     * @throws JsonParseException se o arquivo estiver vazio ou contiver dados inválidos
+     */
     public static HospitalData carregar(Path caminho) {
-        File arquivo = caminho.toFile();
-
-        if (!arquivo.exists()) {
+        if (Files.notExists(caminho, NOFOLLOW_LINKS)) {
             HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-            salvar(dadosDefault, caminho);
+            salvar(dadosDefault, caminho, true);
             return dadosDefault;
         }
 
-        try (FileReader reader = new FileReader(arquivo)) {
+        HospitalData dados = lerDados(caminho);
+        validarDadosCarregados(dados);
+        reconstruirReferencias(dados);
+        return dados;
+    }
 
-                HospitalData dadosCarregados = gson.fromJson(reader, HospitalData.class);
+    private static HospitalData lerDados(Path caminho) {
+        try (JsonReader reader = new JsonReader(new FileReader(caminho.toFile()))) {
+            if (reader.peek() == JsonToken.END_DOCUMENT) {
+                return null;
+            }
 
-                if (dadosCarregados == null) {
-                        HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-                        salvar(dadosDefault, caminho);
-                        return dadosDefault;
+            // O Gson 2.10.1 habilita a leitura leniente em fromJson.
+            HospitalData dados = gson.getAdapter(HospitalData.class).read(reader);
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new JsonParseException("Há conteúdo após o objeto de dados do hospital.");
+            }
+            return dados;
+        } catch (EOFException | MalformedJsonException | IllegalStateException e) {
+            throw new JsonParseException(ERRO_CARREGAMENTO + " O JSON é inválido.", e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(ERRO_CARREGAMENTO, e);
+        } catch (JsonParseException e) {
+            // Adaptadores do Gson podem encapsular falhas de leitura.
+            if (e.getCause() instanceof IOException causa
+                    && !(causa instanceof EOFException || causa instanceof MalformedJsonException)) {
+                throw new UncheckedIOException(ERRO_CARREGAMENTO, causa);
+            }
+            throw new JsonParseException(ERRO_CARREGAMENTO + " O JSON é inválido.", e);
+        }
+    }
+
+    private static void validarDadosCarregados(HospitalData dados) {
+        if (dados == null) {
+            throw new JsonParseException(ERRO_CARREGAMENTO + " O arquivo está vazio ou contém JSON nulo.");
+        }
+
+        if (dados.getMedicos() == null || dados.getPacientes() == null
+                || dados.getRecepcionistas() == null || dados.getConsultas() == null
+                || dados.getEmailsCadastrados() == null) {
+            throw new JsonParseException(ERRO_CARREGAMENTO + " Uma coleção essencial está nula.");
+        }
+    }
+
+    private static void reconstruirReferencias(HospitalData dados) {
+        List<Medico> medicos = dados.getMedicos();
+        List<Paciente> pacientes = dados.getPacientes();
+
+        // Reconstruir primeiro as consultas da agenda, usadas no atendimento.
+        for (Medico medico : medicos) {
+            if (medico.getAgenda() != null) {
+                medico.getAgenda().setMedico(medico);
+                for (Consulta consulta : medico.getAgenda().getConsultas()) {
+                    consulta.reconstruirReferencias(medicos, pacientes);
                 }
+            }
+        }
 
-                // Reconstruir primeiro as consultas da agenda, usadas no atendimento.
-                for (Medico m : dadosCarregados.getMedicos()) {
-                        if (m.getAgenda() != null) {
-                            m.getAgenda().setMedico(m);
-                            for (Consulta c : m.getAgenda().getConsultas()) {
-                                c.reconstruirReferencias(dadosCarregados.getMedicos(), dadosCarregados.getPacientes());
-                            }
-                        }
-                }
-        
-                dadosCarregados.getConsultas().replaceAll(c -> reconciliarConsulta(c, dadosCarregados));
-        
-                for (Paciente p : dadosCarregados.getPacientes()) {
-                        if (p.getHistorico() != null) {
-                            var historico = p.getHistorico();
-                            var medicos = dadosCarregados.getMedicos();
-                            var pacientes = dadosCarregados.getPacientes();
-                            historico.reconstruirConsultas(medicos, pacientes);
-                            historico.getAtestados().forEach(a -> a.reconstruir(medicos, pacientes));
-                            historico.getExames().forEach(e -> e.reconstruir(medicos, pacientes));
-                            historico.getReceitas().forEach(r -> r.reconstruir(medicos, pacientes));
-                        }
-                    }
-                    return dadosCarregados;
-        } catch (IOException | JsonParseException e) {
-            // Em caso de erro de leitura ou JSON inválido, retorna dados default
-            HospitalData dadosDefault = HospitalData.criarComDadosDefault();
-            salvar(dadosDefault, caminho);
-            return dadosDefault;
+        dados.getConsultas().replaceAll(consulta -> reconciliarConsulta(consulta, dados));
+
+        for (Paciente paciente : pacientes) {
+            if (paciente.getHistorico() != null) {
+                var historico = paciente.getHistorico();
+                historico.reconstruirConsultas(medicos, pacientes);
+                historico.getAtestados().forEach(a -> a.reconstruir(medicos, pacientes));
+                historico.getExames().forEach(e -> e.reconstruir(medicos, pacientes));
+                historico.getReceitas().forEach(r -> r.reconstruir(medicos, pacientes));
+            }
         }
     }
 

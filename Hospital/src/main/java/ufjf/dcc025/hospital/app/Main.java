@@ -6,6 +6,7 @@
 
 package ufjf.dcc025.hospital.app;
 
+import com.google.gson.JsonParseException;
 import java.io.UncheckedIOException;
 import javax.swing.JOptionPane;
 import ufjf.dcc025.hospital.presentation.view.LoginInterface;
@@ -16,7 +17,7 @@ public class Main {
         try {
             HospitalFacade hospital = new HospitalFacade();
             new LoginInterface(hospital);
-        } catch (UncheckedIOException e) {
+        } catch (UncheckedIOException | JsonParseException e) {
             JOptionPane.showMessageDialog(null, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
         }
     }
