@@ -140,7 +140,7 @@ public class HospitalFacade {
     public void atualizarDadosPaciente(Paciente paciente, String novoEmail,
             String rua, String numero, String bairro, String cidade, String novaSenha) {
         Email email = validarNovoEmail(paciente, novoEmail);
-        Senha senha = novaSenha.isEmpty() ? null : new Senha(novaSenha);
+        Senha senha = novaSenha == null || novaSenha.isEmpty() ? null : new Senha(novaSenha);
 
         paciente.setEndereco(cidade, bairro, rua, numero);
         paciente.setEmail(email.getEmail());
@@ -290,6 +290,9 @@ public class HospitalFacade {
 
     // ========================== AUTENTICAÇÃO E LISTAGEM ==========================
     public Usuario autenticar(String email, String senha) {
+        if (email == null || email.isBlank()) {
+            throw new DadosInvalidosException("O email deve ser informado.");
+        }
         List<Usuario> todos = new ArrayList<>();
         todos.addAll(dados.getMedicos());
         todos.addAll(dados.getPacientes());

@@ -199,12 +199,21 @@ class HospitalCadastroTest {
 
     @Test
     void rejeitaEdicaoComSenhaInvalidaSemAlterarDados() throws IOException {
+        verificaRejeicaoDeNovaSenha("123");
+    }
+
+    @Test
+    void rejeitaEdicaoComSenhaSoComEspacosSemAlterarDados() throws IOException {
+        verificaRejeicaoDeNovaSenha("   ");
+    }
+
+    private void verificaRejeicaoDeNovaSenha(String novaSenha) throws IOException {
         Paciente paciente = hospital.listarPacientes().get(0);
         var enderecoOriginal = paciente.getEndereco();
         byte[] original = Files.readAllBytes(arquivo);
 
         assertThrows(DadosInvalidosException.class, () -> hospital.atualizarDadosPaciente(
-                paciente, "novo@example.com", "Rua Nova", "54", "Bairro", "Cidade", "123"));
+                paciente, "novo@example.com", "Rua Nova", "54", "Bairro", "Cidade", novaSenha));
 
         assertSame(enderecoOriginal, paciente.getEndereco());
         assertEquals("pac@hospital.com", paciente.getEnderecoEmail());
@@ -214,10 +223,20 @@ class HospitalCadastroTest {
 
     @Test
     void persisteEdicaoDeEmailEEnderecoPreservandoSenha() {
-        Paciente paciente = hospital.listarPacientes().get(0);
+        verificaEdicaoPreservandoSenha(hospital.listarPacientes().get(0), "");
+    }
 
+    @Test
+    void persisteEdicaoComNovaSenhaNulaPreservandoSenhaAnterior() {
+        Paciente paciente = paciente("12345678900", "paciente@example.com");
+        hospital.cadastrarPaciente(paciente);
+
+        verificaEdicaoPreservandoSenha(paciente, null);
+    }
+
+    private void verificaEdicaoPreservandoSenha(Paciente paciente, String novaSenha) {
         hospital.atualizarDadosPaciente(paciente, "  NOVO@EXAMPLE.COM  ",
-                "Rua Nova", "54", "Bairro Novo", "Cidade Nova", "");
+                "Rua Nova", "54", "Bairro Novo", "Cidade Nova", novaSenha);
 
         assertEquals("novo@example.com", paciente.getEnderecoEmail());
         assertEquals("Rua Nova", paciente.getEndereco().getRua());

@@ -91,4 +91,25 @@ class HospitalAutenticacaoTest {
         assertThrows(UsuarioNaoEncontradoException.class,
                 () -> hospital.autenticar("ausente-auth@example.com", SENHA_PACIENTE));
     }
+
+    @Test
+    void rejeitaEmailNulo() {
+        verificaEmailAusente(null);
+    }
+
+    @Test
+    void rejeitaEmailVazio() {
+        verificaEmailAusente("");
+    }
+
+    @Test
+    void rejeitaEmailComApenasEspacos() {
+        verificaEmailAusente("   ");
+    }
+
+    private void verificaEmailAusente(String email) {
+        DadosInvalidosException erro = assertThrows(DadosInvalidosException.class,
+                () -> hospital.autenticar(email, SENHA_PACIENTE));
+        assertEquals("O email deve ser informado.", erro.getMessage());
+    }
 }
