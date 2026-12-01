@@ -6,6 +6,7 @@ package ufjf.dcc025.hospital.application.facade;
     Sávio Machado Lima Matrícula: 202435014
 */
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
@@ -23,14 +24,15 @@ import ufjf.dcc025.hospital.domain.usuario.Paciente;
 public class HospitalFacade {
 
     private final HospitalData dados;
+    private final Path caminhoDados;
 
     public HospitalFacade() {
-        this.dados = Persistencia.carregar();
+        this(Persistencia.CAMINHO_ARQUIVO);
+    }
 
-        //  Reconstruindo referências das Consultas 
-        for (Consulta c : dados.getConsultas()) {
-            c.reconstruirReferencias(dados.getMedicos(), dados.getPacientes());
-        }
+    public HospitalFacade(Path caminhoDados) {
+        this.caminhoDados = caminhoDados;
+        this.dados = Persistencia.carregar(caminhoDados);
 
         //  Reconstruindo referências de todos os Documentos Médicos nos Históricos
         for (Paciente p : dados.getPacientes()) {
@@ -55,17 +57,13 @@ public class HospitalFacade {
         dados.getConsultas().clear();
 
         for (Medico m : dados.getMedicos()) {
-            for (Consulta c : m.getAgenda().getConsultas()) {
-                if (!dados.getConsultas().contains(c)) {
-                    dados.getConsultas().add(c);
-                }
-            }
+            atualizarConsultasHospital(m);
         }
     }
 
     // ========================== GESTÃO DE DOCUMENTOS ==========================
     public void salvarAlteracoes() {
-        Persistencia.salvar(dados);
+        Persistencia.salvar(dados, caminhoDados);
     }
 
     // ========================== BUSCAS E GESTAO ==========================
@@ -114,13 +112,13 @@ public class HospitalFacade {
         validarUnicidadeCpf(medico.getCpf());
         dados.getMedicos().add(medico);
         sincronizarConsultas();
-        Persistencia.salvar(dados);
+        salvarAlteracoes();
     }
 
     public void cadastrarPaciente(Paciente paciente) {
         validarUnicidadeCpf(paciente.getCpf());
         dados.getPacientes().add(paciente);
-        Persistencia.salvar(dados);
+        salvarAlteracoes();
     }
 
     private void validarUnicidadeCpf(String cpf) {
@@ -136,7 +134,6 @@ public class HospitalFacade {
     // ========================== GESTÃO DE CONSULTAS ==========================
     public void agendarConsultaNaAgenda(Paciente paciente, Medico medico, Consulta consulta) {
         medico.getAgenda().marcarConsulta(consulta, paciente);
-        paciente.getHistorico().adicionaConsulta(consulta);
 
         if (!dados.getConsultas().contains(consulta)) {
             dados.getConsultas().add(consulta);
@@ -147,24 +144,22 @@ public class HospitalFacade {
 
     public void atualizarConsultasHospital(Medico medico) {
         for (Consulta c : medico.getAgenda().getConsultas()) {
-            if (!dados.getConsultas().contains(c)) {
+            if (!c.isDisponivel() && !dados.getConsultas().contains(c)) {
                 dados.getConsultas().add(c);
             }
         }
     }
 
     public List<Consulta> getConsultasGerais() {
-        // Atualiza a lista de consultas do HospitalData com todas as consultas dos médicos
-        for (Medico m : listarMedicos()) {
-            for (Consulta c : m.getAgenda().getConsultas()) {
-                if (!dados.getConsultas().contains(c)) {
-                    dados.getConsultas().add(c);
+        List<Consulta> consultas = new ArrayList<>(dados.getConsultas());
+        for (Medico medico : listarMedicos()) {
+            for (Consulta consulta : medico.getAgenda().getConsultas()) {
+                if (!consultas.contains(consulta)) {
+                    consultas.add(consulta);
                 }
             }
         }
-
-        // Retorna uma cópia para evitar manipulação direta da lista interna
-        return new ArrayList<>(dados.getConsultas());
+        return consultas;
     }
 
     // ========================== AUTENTICAÇÃO E LISTAGEM ==========================
@@ -198,11 +193,7 @@ public class HospitalFacade {
         consulta.getMedico().getAgenda().cancelarConsultaNaAgenda(consulta);
         dados.getConsultas().remove(consulta);
 
-        if (consulta.getPaciente() != null) {
-            consulta.getPaciente().getHistorico().getConsultas().remove(consulta);
-        }
-
-        Persistencia.salvar(dados);
+        salvarAlteracoes();
     }
 
     public List<Consulta> getConsultas() {
