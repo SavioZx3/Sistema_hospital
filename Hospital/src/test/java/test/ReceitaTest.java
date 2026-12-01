@@ -63,4 +63,20 @@ class ReceitaTest {
     void rejeitaDataNula() {
         assertThrows(DataInvalidaException.class, () -> new Receita(paciente, medico, null));
     }
+
+    @Test
+    void aceitaDataDeEmissaoAtual() {
+        LocalDate hoje = LocalDate.now();
+
+        Receita receita = new Receita(paciente, medico, hoje);
+
+        assertEquals(hoje, receita.getDataEmissao());
+    }
+
+    @Test
+    void rejeitaDataDeEmissaoFutura() {
+        LocalDate amanha = LocalDate.now().plusDays(1);
+
+        assertThrows(DataInvalidaException.class, () -> new Receita(paciente, medico, amanha));
+    }
 }

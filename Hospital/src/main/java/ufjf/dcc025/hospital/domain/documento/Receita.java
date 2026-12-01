@@ -32,6 +32,9 @@ public class Receita implements DocumentoMedico {
         if(dataEmissao == null){
             throw new DataInvalidaException("A data de emissão é obrigatória.");
         }
+        if (dataEmissao.isAfter(LocalDate.now())) {
+            throw new DataInvalidaException("A data de emissão não pode ser futura.");
+        }
         this.paciente = paciente;
         this.medico = medico;
         this.pacienteCpf = paciente.getCpf();
