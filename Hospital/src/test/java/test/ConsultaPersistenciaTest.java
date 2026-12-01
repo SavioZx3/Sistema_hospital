@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -13,7 +14,11 @@ import org.junit.jupiter.api.io.TempDir;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
+import ufjf.dcc025.hospital.domain.documento.DocumentoMedico;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
+import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
+import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
 import ufjf.dcc025.hospital.infrastructure.persistence.Persistencia;
@@ -153,6 +158,99 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
         assertEquals(1, dono.getHistorico().getConsultas().size());
         Persistencia.salvar(concluido, arquivo);
         assertEquals(1, consultasNoHistorico(lerJson()).size());
+    }
+
+    @Test
+    void persisteCadaEtapaERetomaAtendimentoSemDuplicacoes() {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        hospital.iniciarAtendimento(consulta);
+        assertTrue(Persistencia.carregar(arquivo).getConsultas().get(0).isEmAndamento());
+
+        hospital.emitirReceita(consulta);
+        assertEquals(1, Persistencia.carregar(arquivo).getPacientes().get(0).getReceitas().size());
+
+        hospital.emitirAtestado(consulta, 2);
+        assertEquals(1, Persistencia.carregar(arquivo).getPacientes().get(0).getAtestados().size());
+
+        hospital.emitirExame(consulta);
+        assertEquals(1, Persistencia.carregar(arquivo).getPacientes().get(0).getExames().size());
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        Medico medicoCarregado = recarregado.buscarMedicoPorCpf(medico.getCpf());
+        Paciente pacienteCarregado = recarregado.buscarPacientePorCpf(paciente.getCpf());
+        Consulta retomada = recarregado.getConsultas().get(0);
+
+        assertSame(medicoCarregado, retomada.getMedico());
+        assertSame(pacienteCarregado, retomada.getPaciente());
+        assertTrue(retomada.isEmAndamento());
+        assertTrue(pacienteCarregado.getHistorico().getConsultas().isEmpty());
+        for (DocumentoMedico documento : List.of(retomada.getReceita(), retomada.getAtestado(),
+                retomada.getExame(), pacienteCarregado.getReceitas().get(0),
+                pacienteCarregado.getAtestados().get(0), pacienteCarregado.getExames().get(0))) {
+            assertSame(medicoCarregado, documento.getMedico());
+            assertSame(pacienteCarregado, documento.getPaciente());
+        }
+
+        recarregado.iniciarAtendimento(retomada);
+        assertThrows(IllegalStateException.class, () -> recarregado.emitirReceita(retomada));
+        assertThrows(IllegalStateException.class, () -> recarregado.emitirAtestado(retomada, 3));
+        assertThrows(IllegalStateException.class, () -> recarregado.emitirExame(retomada));
+        recarregado.concluirAtendimento(retomada);
+
+        HospitalData concluido = Persistencia.carregar(arquivo);
+        Paciente dono = concluido.getPacientes().get(0);
+        assertTrue(concluido.getConsultas().get(0).isRealizada());
+        assertEquals(1, dono.getReceitas().size());
+        assertEquals(1, dono.getAtestados().size());
+        assertEquals(1, dono.getExames().size());
+        assertEquals(1, dono.getHistorico().getConsultas().size());
+        Consulta historica = dono.getHistorico().getConsultas().get(0);
+        for (DocumentoMedico documento : List.of(historica.getReceita(), historica.getAtestado(), historica.getExame())) {
+            assertSame(dono, documento.getPaciente());
+            assertSame(concluido.getMedicos().get(0), documento.getMedico());
+        }
+    }
+
+    @Test
+    void persisteInternacaoVisitaEAlta() {
+        hospital.internar(paciente);
+        assertEquals(StatusInternacao.INTERNADO, Persistencia.carregar(arquivo)
+                .getPacientes().get(0).getStatusInternacao());
+
+        hospital.alternarStatusVisita(paciente);
+        assertEquals(StatusVisita.INAPTO, Persistencia.carregar(arquivo)
+                .getPacientes().get(0).getStatusVisita());
+
+        hospital.darAlta(paciente);
+        Paciente carregado = Persistencia.carregar(arquivo).getPacientes().get(0);
+        assertEquals(StatusInternacao.ALTA, carregado.getStatusInternacao());
+        assertEquals(StatusVisita.INAPTO, carregado.getStatusVisita());
+    }
+
+    @Test
+    void propagaFalhaDeGravacaoComCausa() throws IOException {
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        Files.delete(arquivo);
+        Files.createDirectory(arquivo);
+
+        UncheckedIOException erro = assertThrows(UncheckedIOException.class,
+                () -> hospital.iniciarAtendimento(consulta));
+        assertNotNull(erro.getCause());
+        assertTrue(consulta.isEmAndamento());
+    }
+
+    @Test
+    void rejeitaEntidadesNaoGerenciadasSemAlterarDados() throws IOException {
+        HospitalFacade outraInstancia = new HospitalFacade(arquivo);
+        Consulta consultaExterna = consultaDaAgenda(outraInstancia.buscarMedicoPorCpf(medico.getCpf()));
+        Paciente pacienteExterno = outraInstancia.buscarPacientePorCpf(paciente.getCpf());
+        JsonObject antes = lerJson();
+
+        assertThrows(DadosInvalidosException.class, () -> hospital.iniciarAtendimento(consultaExterna));
+        assertThrows(DadosInvalidosException.class, () -> hospital.iniciarAtendimento(criarConsulta(12)));
+        assertThrows(DadosInvalidosException.class, () -> hospital.internar(pacienteExterno));
+        assertEquals(StatusInternacao.NAO_INTERNADO, pacienteExterno.getStatusInternacao());
+        assertEquals(antes, lerJson());
     }
 
     private JsonObject lerJson() throws IOException {
