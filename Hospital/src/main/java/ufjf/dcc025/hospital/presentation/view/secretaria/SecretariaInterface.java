@@ -119,7 +119,7 @@ private void atualizarConsultas() {
         filtroInternacao.addActionListener(e -> atualizarPacientes());
 
         JButton btnNovoPaciente = new JButton("Cadastrar Paciente");
-        btnNovoPaciente.addActionListener(e -> new CadastroPacienteView(hospital, this::atualizarPacientes).setVisible(true));
+        btnNovoPaciente.addActionListener(e -> new CadastroPacienteView(hospital, this::atualizarPacientes));
 
         JPanel rodape = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         rodape.add(filtroInternacao);

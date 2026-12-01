@@ -41,6 +41,7 @@ class HospitalCadastroTest {
 
         HospitalFacade recarregado = new HospitalFacade(arquivo);
         assertEquals(paciente.getEmail(), recarregado.buscarPacientePorCpf(paciente.getCpf()).getEmail());
+        assertEquals(paciente.getCpf(), recarregado.autenticar(paciente.getEnderecoEmail(), "1234").getCpf());
         assertEquals(medico.getEmail(), recarregado.buscarMedicoPorCpf(medico.getCpf()).getEmail());
         assertThrows(DadosInvalidosException.class,
                 () -> recarregado.cadastrarMedico(medico("123.456.789-00", "outro@example.com")));
