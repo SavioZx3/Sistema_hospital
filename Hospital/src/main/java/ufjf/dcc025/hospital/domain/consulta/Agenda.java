@@ -5,14 +5,12 @@ package ufjf.dcc025.hospital.domain.consulta;
     Sávio Machado Lima Matrícula: 202435014
 */
 
-import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
@@ -88,7 +86,7 @@ public class Agenda {
     }
 
     public void marcarConsulta(Consulta consulta, Paciente paciente) throws DadosInvalidosException {
-        if (consulta == null || consulta.getStatus() != StatusConsulta.DISPONIVEL) {
+        if (consulta == null || !consultas.contains(consulta) || !consulta.isDisponivel()) {
             throw new DadosInvalidosException("Consulta indisponível para agendamento.");
         }
 
@@ -104,39 +102,60 @@ public class Agenda {
     }
 
     public void gerarConsultasProximaSemana() {
-        List<DisponibilidadeDiaSemana> disponibilidades = medico.getDisponibilidadesProximaSemana();
-        if (disponibilidades.isEmpty()) {
-            return;
-        }
+        gerarConsultasProximaSemana(LocalDate.now());
+    }
 
-        LocalDate proximaSegunda = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
-        LocalDate proximoDomingo = proximaSegunda.plusDays(6);
-
-        // Limpeza de horários antigos disponíveis usando Iterator
-        Iterator<Consulta> it = consultas.iterator();
-        while (it.hasNext()) {
-            Consulta c = it.next();
-            LocalDate d = c.getData();
-            // Remove apenas se for da próxima semana e ainda estiver livre
-            if (!d.isBefore(proximaSegunda) && !d.isAfter(proximoDomingo) && c.getStatus() == StatusConsulta.DISPONIVEL) {
-                it.remove();
-            }
-        }
-
-        for (DisponibilidadeDiaSemana d : disponibilidades) {
-            gerarConsultasDoDia(d, proximaSegunda);
+    public void gerarConsultasProximaSemana(LocalDate dataReferencia) {
+        List<DisponibilidadeDiaSemana> disponibilidades = medico.getDisponibilidadesProximaSemana(dataReferencia);
+        if (!disponibilidades.isEmpty()) {
+            regenerarGrade(disponibilidades, dataReferencia, 1);
         }
     }
 
-    private void gerarConsultasDoDia(DisponibilidadeDiaSemana d, LocalDate proximaSegunda) {
-        LocalDate dataConsulta = proximaSegunda.with(d.getDiaSemana());
-        LocalTime inicio = d.getHorarioInicio();
-        LocalTime fim = d.getHorarioFim();
+    public void carregarNovaGrade(List<DisponibilidadeDiaSemana> novasDisponibilidades) {
+        carregarNovaGrade(novasDisponibilidades, LocalDate.now());
+    }
 
-        while (!inicio.plus(d.getDuracaoConsulta()).isAfter(fim)) {
-            LocalTime termino = inicio.plus(d.getDuracaoConsulta());
-            if (isDataDisponivel(dataConsulta, inicio, termino)) {
-                consultas.add(new Consulta(dataConsulta, inicio, termino, medico));
+    public void carregarNovaGrade(List<DisponibilidadeDiaSemana> novasDisponibilidades, LocalDate dataReferencia) {
+        if (novasDisponibilidades != null && !novasDisponibilidades.isEmpty()) {
+            regenerarGrade(novasDisponibilidades, dataReferencia, 4);
+        }
+    }
+
+    private void regenerarGrade(List<DisponibilidadeDiaSemana> disponibilidades, LocalDate dataReferencia,
+            int semanas) {
+        LocalDate primeiraSegunda = Medico.calcularProximaSegunda(dataReferencia);
+        LocalDate fimExclusivo = primeiraSegunda.plusWeeks(semanas);
+        if (!medico.isAtivo()) {
+            throw new DadosInvalidosException("O médico está inativo.");
+        }
+
+        consultas.removeIf(consulta -> {
+            LocalDate data = consulta.getData();
+            if (!consulta.isDisponivel() || data.isBefore(primeiraSegunda) || !data.isBefore(fimExclusivo)) {
+                return false;
+            }
+            consulta.invalidarHorario();
+            return true;
+        });
+
+        for (LocalDate segunda = primeiraSegunda; segunda.isBefore(fimExclusivo); segunda = segunda.plusWeeks(1)) {
+            for (DisponibilidadeDiaSemana disponibilidade : disponibilidades) {
+                gerarConsultasDoDia(disponibilidade, segunda.with(disponibilidade.getDiaSemana()), dataReferencia);
+            }
+        }
+    }
+
+    private void gerarConsultasDoDia(DisponibilidadeDiaSemana disponibilidade, LocalDate data,
+            LocalDate dataReferencia) {
+        LocalTime inicio = disponibilidade.getHorarioInicio();
+        LocalTime fim = disponibilidade.getHorarioFim();
+        Duration duracao = disponibilidade.getDuracaoConsulta();
+
+        while (Duration.between(inicio, fim).compareTo(duracao) >= 0) {
+            LocalTime termino = inicio.plus(duracao);
+            if (isDataDisponivel(data, inicio, termino)) {
+                consultas.add(new Consulta(data, inicio, termino, medico, dataReferencia));
             }
             inicio = termino;
         }
@@ -188,42 +207,6 @@ public class Agenda {
         this.houveFalta = false;
 
         return avisos;
-    }
-
-    /**
-     * Gera consultas baseadas em uma lista de disponibilidades configuradas na
-     * View.
-     *
-     * @param novasDisponibilidades Lista vinda da interface
-     * ConfigurarAgendaView
-     */
-    public void carregarNovaGrade(List<DisponibilidadeDiaSemana> novasDisponibilidades) {
-        if (novasDisponibilidades == null || novasDisponibilidades.isEmpty()) {
-            return;
-        }
-
-        LocalDate dataInicio = LocalDate.now().plusDays(1);
-
-        for (DisponibilidadeDiaSemana d : novasDisponibilidades) {
-            for (int i = 0; i < 4; i++) {
-                LocalDate dataAlvo = dataInicio.with(TemporalAdjusters.nextOrSame(d.getDiaSemana())).plusWeeks(i);
-
-                LocalTime inicio = d.getHorarioInicio();
-                LocalTime fim = d.getHorarioFim();
-
-                while (!inicio.plus(d.getDuracaoConsulta()).isAfter(fim)) {
-                    LocalTime termino = inicio.plus(d.getDuracaoConsulta());
-                    if (isDataDisponivel(dataAlvo, inicio, termino)) {
-                        try {
-                            consultas.add(new Consulta(dataAlvo, inicio, termino, this.medico));
-                        } catch (Exception e) {
-                            System.out.println("Erro ao gerar slot: " + e.getMessage());
-                        }
-                    }
-                    inicio = termino;
-                }
-            }
-        }
     }
 
     public void setMedico(Medico m) {

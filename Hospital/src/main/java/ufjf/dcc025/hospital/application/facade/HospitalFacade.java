@@ -8,6 +8,7 @@ package ufjf.dcc025.hospital.application.facade;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,6 +19,7 @@ import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
 import ufjf.dcc025.hospital.infrastructure.persistence.Persistencia;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.usuario.Usuario;
+import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.domain.value.Email;
@@ -190,6 +192,23 @@ public class HospitalFacade {
     }
 
     // ========================== GESTÃO DE CONSULTAS ==========================
+    public void configurarAgenda(Medico medico, List<DisponibilidadeDiaSemana> disponibilidades) {
+        configurarAgenda(medico, disponibilidades, LocalDate.now());
+    }
+
+    void configurarAgenda(Medico medico, List<DisponibilidadeDiaSemana> disponibilidades, LocalDate dataReferencia) {
+        if (medico == null || !dados.getMedicos().contains(medico)) {
+            throw new DadosInvalidosException("Médico não gerenciado pelo hospital.");
+        }
+        if (!medico.isAtivo()) {
+            throw new DadosInvalidosException("O médico está inativo.");
+        }
+
+        medico.atualizarDisponibilidadeSemanal(disponibilidades, dataReferencia);
+        medico.getAgenda().carregarNovaGrade(medico.getDisponibilidadesProximaSemana(dataReferencia), dataReferencia);
+        salvarAlteracoes();
+    }
+
     public void agendarConsultaNaAgenda(Paciente paciente, Medico medico, Consulta consulta) {
         medico.getAgenda().marcarConsulta(consulta, paciente);
 

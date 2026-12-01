@@ -36,11 +36,16 @@ public class Consulta {
     private String pacienteCpf; // salvar CPF do paciente
 
     private StatusConsulta status;
+    private transient boolean horarioRemovido;
 
     public Consulta(LocalDate data, LocalTime horarioInicio, LocalTime horarioFim, Medico medico) throws DadosInvalidosException, DataInvalidaException {
+        this(data, horarioInicio, horarioFim, medico, LocalDate.now());
+    }
+
+    Consulta(LocalDate data, LocalTime horarioInicio, LocalTime horarioFim, Medico medico, LocalDate dataReferencia) {
         if(medico == null) throw new DadosInvalidosException("O medico responsável deve ser informado!");
         if(!medico.isAtivo()) throw new DadosInvalidosException("O médico está inativo.");
-        if(data == null || data.isBefore(LocalDate.now())) throw new DataInvalidaException("Data inválida.");
+        if(data == null || data.isBefore(dataReferencia)) throw new DataInvalidaException("Data inválida.");
         if (horarioInicio == null || horarioFim == null) throw new DadosInvalidosException("Horários inválidos.");
         if (!horarioFim.isAfter(horarioInicio)) throw new DadosInvalidosException("Fim deve ser após o início.");
 
@@ -104,7 +109,14 @@ public class Consulta {
     public boolean isEmAndamento() { return this.status == StatusConsulta.EM_ANDAMENTO; }
     public boolean isRealizada() { return this.status == StatusConsulta.REALIZADA; }
 
+    void invalidarHorario() {
+        horarioRemovido = true;
+    }
+
     public void agendar(Paciente paciente) throws DadosInvalidosException, IllegalStateException {
+        if (horarioRemovido) {
+            throw new DadosInvalidosException("Consulta indisponível para agendamento.");
+        }
         if(!isDisponivel()) throw new IllegalStateException("Consulta não disponível.");
         if(paciente == null) throw new DadosInvalidosException("Paciente inválido.");
         
