@@ -179,6 +179,62 @@ class HospitalCadastroTest {
         assertEquals("Cidade", atualizado.getEndereco().getCidade());
     }
 
+    @Test
+    void rejeitaEdicaoComEnderecoInvalidoSemAlterarDados() throws IOException {
+        Paciente paciente = hospital.listarPacientes().get(0);
+        var enderecoOriginal = paciente.getEndereco();
+        byte[] original = Files.readAllBytes(arquivo);
+
+        assertThrows(DadosInvalidosException.class, () -> hospital.atualizarDadosPaciente(
+                paciente, "novo@example.com", "Rua Nova", "54", "Bairro", "", "4321"));
+
+        assertSame(enderecoOriginal, paciente.getEndereco());
+        assertEquals("pac@hospital.com", paciente.getEnderecoEmail());
+        assertTrue(paciente.validarSenha("1234"));
+        assertThrows(DadosInvalidosException.class,
+                () -> hospital.autenticar("pac@hospital.com", "4321"));
+        assertArrayEquals(original, Files.readAllBytes(arquivo));
+    }
+
+    @Test
+    void rejeitaEdicaoComSenhaInvalidaSemAlterarDados() throws IOException {
+        Paciente paciente = hospital.listarPacientes().get(0);
+        var enderecoOriginal = paciente.getEndereco();
+        byte[] original = Files.readAllBytes(arquivo);
+
+        assertThrows(DadosInvalidosException.class, () -> hospital.atualizarDadosPaciente(
+                paciente, "novo@example.com", "Rua Nova", "54", "Bairro", "Cidade", "123"));
+
+        assertSame(enderecoOriginal, paciente.getEndereco());
+        assertEquals("pac@hospital.com", paciente.getEnderecoEmail());
+        assertTrue(paciente.validarSenha("1234"));
+        assertArrayEquals(original, Files.readAllBytes(arquivo));
+    }
+
+    @Test
+    void persisteEdicaoDeEmailEEnderecoPreservandoSenha() {
+        Paciente paciente = hospital.listarPacientes().get(0);
+
+        hospital.atualizarDadosPaciente(paciente, "  NOVO@EXAMPLE.COM  ",
+                "Rua Nova", "54", "Bairro Novo", "Cidade Nova", "");
+
+        assertEquals("novo@example.com", paciente.getEnderecoEmail());
+        assertEquals("Rua Nova", paciente.getEndereco().getRua());
+        assertEquals("54", paciente.getEndereco().getNumero());
+        assertEquals("Bairro Novo", paciente.getEndereco().getBairro());
+        assertEquals("Cidade Nova", paciente.getEndereco().getCidade());
+        assertTrue(paciente.validarSenha("1234"));
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        Paciente atualizado = (Paciente) recarregado.autenticar("novo@example.com", "1234");
+        assertEquals(paciente.getCpf(), atualizado.getCpf());
+        assertEquals("novo@example.com", atualizado.getEnderecoEmail());
+        assertEquals("Rua Nova", atualizado.getEndereco().getRua());
+        assertEquals("54", atualizado.getEndereco().getNumero());
+        assertEquals("Bairro Novo", atualizado.getEndereco().getBairro());
+        assertEquals("Cidade Nova", atualizado.getEndereco().getCidade());
+    }
+
     private Paciente paciente(String cpf, String email) {
         return new Paciente("Paciente", cpf, email, "1234", "32988880000",
                 "Cidade", "Bairro", "Rua", "27");
