@@ -3,6 +3,7 @@ package ufjf.dcc025.hospital.presentation.view.secretaria;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.io.UncheckedIOException;
 import java.time.format.DateTimeFormatter;
 
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
@@ -13,6 +14,7 @@ import ufjf.dcc025.hospital.domain.usuario.Recepcionista;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
+import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
 public class SecretariaInterface extends BaseView {
 
@@ -165,16 +167,26 @@ private void atualizarConsultas() {
             int row = t.getSelectedRow();
             if (row == -1) { mostrarAviso("Selecione um médico."); return; }
             Medico m = (Medico) modelMedicos.getValueAt(row, 3);
-            if (m.isAtivo()) {
-                if(m.getAgenda().getConsultasMarcadas() == null || !m.getAgenda().getConsultasMarcadas().isEmpty()) 
-                    mostrarAviso("Não é possível desativar um médico com consultas futuras agendadas.");
-                else
-                    m.desativar();
-            } else {
-                m.ativar();
+            if (m.isAtivo() && JOptionPane.showConfirmDialog(this,
+                    "Desativar o médico? Os horários disponíveis e as disponibilidades serão excluídos.",
+                    "Confirmar desativação", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+                return;
             }
-            atualizarConsultas();
-            atualizarMedicos();
+
+            try {
+                if (m.isAtivo()) {
+                    hospital.desativarMedico(m);
+                } else {
+                    hospital.ativarMedico(m);
+                }
+            } catch (DadosInvalidosException ex) {
+                mostrarErro(ex);
+            } catch (UncheckedIOException ex) {
+                mostrarErro("Não foi possível salvar a alteração: " + ex.getMessage());
+            } finally {
+                atualizarConsultas();
+                atualizarMedicos();
+            }
         });
 
         JButton btnNovoMedico = new JButton("Cadastrar Médico");

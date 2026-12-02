@@ -1,5 +1,6 @@
 package ufjf.dcc025.hospital.application.facade;
 
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -112,8 +113,16 @@ class AgendaPersistenciaTest {
     void rejeitaMedicoInativoSemAlterarMemoriaOuArquivo() throws IOException {
         List<DisponibilidadeDiaSemana> grade = List.of(disponibilidade(DayOfWeek.MONDAY, 8, 60));
         hospital.configurarAgenda(medico, grade, QUARTA);
-        medico.desativar();
-        hospital.salvarAlteracoes();
+        var json = JsonParser.parseString(Files.readString(arquivo)).getAsJsonObject();
+        for (var usuario : json.getAsJsonArray("medicos")) {
+            var cadastro = usuario.getAsJsonObject();
+            if (medico.getNome().equals(cadastro.get("nome").getAsString())) {
+                cadastro.addProperty("ativo", false);
+            }
+        }
+        Files.writeString(arquivo, json.toString());
+        hospital = new HospitalComContagemDeGravacoes(arquivo);
+        medico = hospital.buscarMedicoPorCpf(medico.getCpf());
 
         assertSame(medico, hospital.buscarMedicoPorCpf(medico.getCpf()));
         assertFalse(medico.isAtivo());
