@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
+import ufjf.dcc025.hospital.domain.notificacao.CentralNotificacoes;
+import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
 import ufjf.dcc025.hospital.domain.usuario.Recepcionista;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
@@ -21,6 +23,8 @@ public class HospitalData {
     private List<Paciente> pacientes;
     private List<Recepcionista> recepcionistas;
     private List<Consulta> consultas = new ArrayList<>();
+    private List<Notificacao> notificacoes = new ArrayList<>();
+    private transient CentralNotificacoes centralNotificacoes;
 
     public HospitalData() {
         medicos = new ArrayList<>();
@@ -75,6 +79,13 @@ public class HospitalData {
 
     public void setRecepcionistas(List<Recepcionista> recepcionistas) {
         this.recepcionistas = recepcionistas;
+    }
+
+    public CentralNotificacoes getCentralNotificacoes() {
+        if (centralNotificacoes == null) {
+            centralNotificacoes = new CentralNotificacoes(notificacoes);
+        }
+        return centralNotificacoes;
     }
 
     public List<Consulta> getConsultas() {

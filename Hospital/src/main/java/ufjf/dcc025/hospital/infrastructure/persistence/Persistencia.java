@@ -8,9 +8,11 @@ package ufjf.dcc025.hospital.infrastructure.persistence;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonIOException;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
@@ -19,6 +21,8 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.MalformedJsonException;
 
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
+import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
+import ufjf.dcc025.hospital.domain.notificacao.TipoNotificacao;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 import ufjf.dcc025.hospital.domain.usuario.Usuario;
@@ -35,12 +39,15 @@ import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
@@ -74,8 +81,37 @@ public class Persistencia {
             })
             .registerTypeAdapter(Cpf.class, (JsonDeserializer<Cpf>) (json, type, context) -> lerCpf(json))
             .registerTypeAdapter(Email.class, (JsonDeserializer<Email>) (json, type, context) -> lerEmail(json))
+            .registerTypeAdapter(LocalDateTime.class, (JsonDeserializer<LocalDateTime>) (json, type, context)
+                    -> LocalDateTime.parse(json.getAsString()))
+            .registerTypeAdapter(LocalDateTime.class, (JsonSerializer<LocalDateTime>) (dataHora, type, context)
+                    -> new JsonPrimitive(dataHora.toString()))
+            .registerTypeAdapter(Notificacao.class, (JsonDeserializer<Notificacao>) (json, type, context)
+                    -> lerNotificacao(json, context))
             .setPrettyPrinting()
             .create();
+
+    private static Notificacao lerNotificacao(JsonElement json, JsonDeserializationContext context) {
+        try {
+            String idTexto = lerCampoTexto(json, "id");
+            UUID id = UUID.fromString(idTexto);
+            if (!id.toString().equalsIgnoreCase(idTexto)) {
+                throw new IllegalArgumentException("Formato de UUID inválido.");
+            }
+            String cpf = lerCampoTexto(json, "cpfDestinatario");
+            TipoNotificacao tipo = TipoNotificacao.valueOf(lerCampoTexto(json, "tipo"));
+            String mensagem = lerCampoTexto(json, "mensagem");
+            LocalDateTime dataHora = context.deserialize(
+                    new JsonPrimitive(lerCampoTexto(json, "dataHora")), LocalDateTime.class);
+            JsonObject objeto = json.getAsJsonObject();
+            JsonElement lida = objeto.get("lida");
+            if (lida == null || !lida.isJsonPrimitive() || !lida.getAsJsonPrimitive().isBoolean()) {
+                throw new JsonParseException("Estado de leitura ausente ou inválido.");
+            }
+            return Notificacao.reconstituir(id, cpf, tipo, mensagem, dataHora, lida.getAsBoolean());
+        } catch (IllegalArgumentException | DateTimeException | DadosInvalidosException | JsonParseException e) {
+            throw new JsonParseException("Notificação inválida. " + e.getMessage(), e);
+        }
+    }
 
     private static Cpf lerCpf(JsonElement json) {
         try {
@@ -96,7 +132,7 @@ public class Persistencia {
     private static String lerCampoTexto(JsonElement json, String campo) {
         JsonElement valor = json.isJsonObject() ? json.getAsJsonObject().get(campo) : null;
         if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isString()) {
-            throw new JsonParseException("Campo cadastral ausente ou inválido: " + campo + ".");
+            throw new JsonParseException("Campo de texto ausente ou inválido: " + campo + ".");
         }
         return valor.getAsString();
     }
@@ -192,6 +228,12 @@ public class Persistencia {
         if (dados.getMedicos() == null || dados.getPacientes() == null
                 || dados.getRecepcionistas() == null || dados.getConsultas() == null) {
             throw new JsonParseException(ERRO_CARREGAMENTO + " Uma coleção essencial está nula.");
+        }
+
+        try {
+            dados.getCentralNotificacoes();
+        } catch (DadosInvalidosException e) {
+            throw new JsonParseException(ERRO_CARREGAMENTO + " " + e.getMessage(), e);
         }
 
         Set<String> cpfs = new HashSet<>();

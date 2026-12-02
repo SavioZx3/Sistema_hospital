@@ -158,9 +158,11 @@ public class Consulta {
 
     void invalidarHorario() {
         horarioRemovido = true;
-        if (medico != null) {
-            removerObservador(medico.getAgenda());
-        }
+        observadores = null;
+    }
+
+    boolean isHorarioRemovido() {
+        return horarioRemovido;
     }
 
     public void agendar(Paciente paciente) throws DadosInvalidosException, IllegalStateException {

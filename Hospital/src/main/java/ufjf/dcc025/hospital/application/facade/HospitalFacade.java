@@ -13,6 +13,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import ufjf.dcc025.hospital.application.service.ServicoNotificacao;
+import ufjf.dcc025.hospital.domain.notificacao.CentralNotificacoes;
+import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.UsuarioNaoEncontradoException;
 import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
@@ -29,6 +33,8 @@ public class HospitalFacade {
 
     private final HospitalData dados;
     private final Path caminhoDados;
+    private final CentralNotificacoes centralNotificacoes;
+    private final ServicoNotificacao servicoNotificacao;
     private final Set<Consulta> atendimentosEmAndamentoSalvos = new HashSet<>();
 
     public HospitalFacade() {
@@ -38,7 +44,12 @@ public class HospitalFacade {
     public HospitalFacade(Path caminhoDados) {
         this.caminhoDados = caminhoDados;
         this.dados = Persistencia.carregar(caminhoDados);
+        this.centralNotificacoes = dados.getCentralNotificacoes();
+        this.servicoNotificacao = new ServicoNotificacao(centralNotificacoes, this::consultaGerenciada);
 
+        for (Medico medico : dados.getMedicos()) {
+            medico.getAgenda().configurarObservadorConsultas(servicoNotificacao);
+        }
         sincronizarConsultas();
         registrarAtendimentosSalvos();
     }
@@ -119,6 +130,7 @@ public class HospitalFacade {
     public void cadastrarMedico(Medico medico) {
         validarUnicidadeCpf(medico.getCpf());
         validarUnicidadeEmail(medico.getEmail(), null);
+        medico.getAgenda().configurarObservadorConsultas(servicoNotificacao);
         dados.getMedicos().add(medico);
         sincronizarConsultas();
         salvarAlteracoes();
@@ -282,10 +294,14 @@ public class HospitalFacade {
         salvarAlteracoes();
     }
 
-    private void validarConsultaGerenciada(Consulta consulta) {
+    private boolean consultaGerenciada(Consulta consulta) {
         Medico medico = consulta == null ? null : consulta.getMedico();
-        if (medico == null || !dados.getMedicos().contains(medico)
-                || medico.getAgenda() == null || !medico.getAgenda().getConsultas().contains(consulta)) {
+        return medico != null && dados.getMedicos().stream().anyMatch(m -> m == medico)
+                && medico.getAgenda() != null && medico.getAgenda().gerenciaConsulta(consulta);
+    }
+
+    private void validarConsultaGerenciada(Consulta consulta) {
+        if (!consultaGerenciada(consulta)) {
             throw new DadosInvalidosException("Consulta não gerenciada pelo hospital.");
         }
         if (consulta.getPaciente() != null) {
@@ -366,6 +382,43 @@ public class HospitalFacade {
         dados.getConsultas().remove(consulta);
 
         salvarAlteracoes();
+    }
+
+    public void registrarFalta(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        consulta.registrarFalta();
+        if (!dados.getConsultas().contains(consulta)) {
+            dados.getConsultas().add(consulta);
+        }
+        salvarAlteracoes();
+    }
+
+    public List<Notificacao> listarNotificacoes(String cpfDestinatario) {
+        return centralNotificacoes.listarNotificacoes(cpfDestinatario);
+    }
+
+    public List<Notificacao> listarNotificacoesNaoLidas(String cpfDestinatario) {
+        return centralNotificacoes.listarNaoLidas(cpfDestinatario);
+    }
+
+    public long contarNotificacoesNaoLidas(String cpfDestinatario) {
+        return centralNotificacoes.contarNaoLidas(cpfDestinatario);
+    }
+
+    public boolean marcarNotificacaoComoLida(String cpfDestinatario, UUID id) {
+        boolean alterada = centralNotificacoes.marcarComoLida(cpfDestinatario, id);
+        if (alterada) {
+            salvarAlteracoes();
+        }
+        return alterada;
+    }
+
+    public int marcarTodasNotificacoesComoLidas(String cpfDestinatario) {
+        int alteradas = centralNotificacoes.marcarTodasComoLidas(cpfDestinatario);
+        if (alteradas > 0) {
+            salvarAlteracoes();
+        }
+        return alteradas;
     }
 
     public List<Consulta> getConsultas() {

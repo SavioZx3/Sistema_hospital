@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
@@ -21,6 +22,7 @@ import ufjf.dcc025.hospital.domain.usuario.Paciente;
 public class Agenda implements ConsultaObserver {
 
     private transient Medico medico;
+    private transient ConsultaObserver observadorConsultas;
     private final List<Consulta> consultas;
 
     // Flags de Notificação
@@ -62,8 +64,37 @@ public class Agenda implements ConsultaObserver {
     // ======================== Lógica de Negócio ===================== //
     public void adicionarConsultaManual(Consulta c) {
         if (c != null) {
-            this.consultas.add(c);
+            incluirConsulta(c);
         }
+    }
+
+    /** Vincula a agenda ao observador configurado pelo seu contexto de aplicação. */
+    public void configurarObservadorConsultas(ConsultaObserver observador) {
+        Objects.requireNonNull(observador, "Observador não pode ser nulo.");
+        if (observadorConsultas != null && observadorConsultas != observador) {
+            throw new DadosInvalidosException("Agenda já vinculada a outro contexto do hospital.");
+        }
+        observadorConsultas = observador;
+        consultas.forEach(this::inscreverConsulta);
+    }
+
+    public boolean gerenciaConsulta(Consulta consulta) {
+        return horarioValidoDoMedico(consulta) && consultas.stream().anyMatch(c -> c == consulta);
+    }
+
+    private boolean horarioValidoDoMedico(Consulta consulta) {
+        return consulta != null && consulta.getMedico() == medico && !consulta.isHorarioRemovido();
+    }
+
+    private void inscreverConsulta(Consulta consulta) {
+        if (observadorConsultas != null && horarioValidoDoMedico(consulta)) {
+            consulta.adicionarObservador(observadorConsultas);
+        }
+    }
+
+    private void incluirConsulta(Consulta consulta) {
+        consultas.add(consulta);
+        inscreverConsulta(consulta);
     }
 
     public List<Consulta> listarConsultasDoDia(LocalDate data) {
@@ -166,7 +197,7 @@ public class Agenda implements ConsultaObserver {
         while (Duration.between(inicio, fim).compareTo(duracao) >= 0) {
             LocalTime termino = inicio.plus(duracao);
             if (isDataDisponivel(data, inicio, termino)) {
-                consultas.add(new Consulta(data, inicio, termino, medico, dataReferencia));
+                incluirConsulta(new Consulta(data, inicio, termino, medico, dataReferencia));
             }
             inicio = termino;
         }
