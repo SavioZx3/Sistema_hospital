@@ -18,7 +18,7 @@ import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
-public class Agenda {
+public class Agenda implements ConsultaObserver {
 
     private transient Medico medico;
     private final List<Consulta> consultas;
@@ -91,13 +91,11 @@ public class Agenda {
         }
 
         consulta.agendar(paciente);
-        notificarAgendamento();
     }
 
     public void cancelarConsultaNaAgenda(Consulta consulta) {
         if (consulta != null) {
             consulta.cancelarConsulta();
-            notificarCancelamento();
         }
     }
 
@@ -187,6 +185,15 @@ public class Agenda {
     }
 
     // ========================== Notificações ======================== //
+    @Override
+    public void atualizar(Consulta consulta, EventoConsulta evento) {
+        switch (evento) {
+            case AGENDAMENTO -> notificarAgendamento();
+            case CANCELAMENTO -> notificarCancelamento();
+            case FALTA -> notificarFalta();
+        }
+    }
+
     public void notificarAgendamento() {
         this.houveAgendamento = true;
     }

@@ -8,8 +8,10 @@ package ufjf.dcc025.hospital.domain.consulta;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.DataInvalidaException;
@@ -21,6 +23,8 @@ import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
 public class Consulta {
+
+    private static final System.Logger LOGGER = System.getLogger(Consulta.class.getName());
 
     private final LocalDate data;
     private final LocalTime horarioInicio;
@@ -37,6 +41,7 @@ public class Consulta {
 
     private StatusConsulta status;
     private transient boolean horarioRemovido;
+    private transient Set<ConsultaObserver> observadores;
 
     public Consulta(LocalDate data, LocalTime horarioInicio, LocalTime horarioFim, Medico medico) throws DadosInvalidosException, DataInvalidaException {
         this(data, horarioInicio, horarioFim, medico, LocalDate.now());
@@ -52,18 +57,31 @@ public class Consulta {
         this.data = data;
         this.horarioInicio = horarioInicio;
         this.horarioFim = horarioFim;
-        this.medico = medico;
         this.paciente = null;
         this.status = StatusConsulta.DISPONIVEL;
         this.medicoCpf = medico.getCpf();
         this.pacienteCpf = null;
+        vincularMedico(medico);
+    }
+
+    private void vincularMedico(Medico novoMedico) {
+        if (medico == novoMedico) {
+            return;
+        }
+        if (medico != null) {
+            removerObservador(medico.getAgenda());
+        }
+        medico = novoMedico;
+        if (!horarioRemovido && medico != null && medico.getAgenda() != null) {
+            adicionarObservador(medico.getAgenda());
+        }
     }
 
     public void reconstruirReferencias(List<Medico> medicos, List<Paciente> pacientes) {
         if (medicoCpf != null) {
-                this.medico = medicos.stream()
-                        .filter(m -> m.getCpf().equals(medicoCpf))
-                        .findFirst().orElse(null);
+            vincularMedico(medicos.stream()
+                    .filter(m -> m.getCpf().equals(medicoCpf))
+                    .findFirst().orElse(null));
         }
         if (isDisponivel()) {
             this.pacienteCpf = null;
@@ -109,8 +127,40 @@ public class Consulta {
     public boolean isEmAndamento() { return this.status == StatusConsulta.EM_ANDAMENTO; }
     public boolean isRealizada() { return this.status == StatusConsulta.REALIZADA; }
 
+    public void adicionarObservador(ConsultaObserver observador) {
+        Objects.requireNonNull(observador, "Observador não pode ser nulo.");
+        if (observadores == null) {
+            observadores = new LinkedHashSet<>();
+        }
+        observadores.add(observador);
+    }
+
+    public void removerObservador(ConsultaObserver observador) {
+        if (observadores != null) {
+            observadores.remove(observador);
+        }
+    }
+
+    private void publicarEvento(EventoConsulta evento) {
+        if (observadores == null) {
+            return;
+        }
+
+        for (ConsultaObserver observador : List.copyOf(observadores)) {
+            try {
+                observador.atualizar(this, evento);
+            } catch (RuntimeException e) {
+                // A transição já ocorreu. Uma falha de entrega não impede as outras entregas.
+                LOGGER.log(System.Logger.Level.ERROR, "Falha em observador de consulta para " + evento, e);
+            }
+        }
+    }
+
     void invalidarHorario() {
         horarioRemovido = true;
+        if (medico != null) {
+            removerObservador(medico.getAgenda());
+        }
     }
 
     public void agendar(Paciente paciente) throws DadosInvalidosException, IllegalStateException {
@@ -123,7 +173,7 @@ public class Consulta {
         this.paciente = paciente;
         this.pacienteCpf = paciente.getCpf(); 
         this.status = StatusConsulta.AGENDADA;
-        this.medico.getAgenda().notificarAgendamento();
+        publicarEvento(EventoConsulta.AGENDAMENTO);
     }
 
     public void iniciarOuRetomar() {
@@ -161,13 +211,13 @@ public class Consulta {
         this.paciente = null;
         this.pacienteCpf = null;
         this.status = StatusConsulta.DISPONIVEL;
-        this.medico.getAgenda().notificarCancelamento();
+        publicarEvento(EventoConsulta.CANCELAMENTO);
     }
 
     public void registrarFalta() throws IllegalStateException {
         if(!isAgendada()) throw new IllegalStateException("Só registra falta se agendada.");
         this.status = StatusConsulta.FALTA;
-        this.medico.getAgenda().notificarFalta();
+        publicarEvento(EventoConsulta.FALTA);
     }
 
     // ================= Emissão de Documentos ================= //

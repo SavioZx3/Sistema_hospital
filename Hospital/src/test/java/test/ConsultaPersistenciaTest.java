@@ -7,15 +7,21 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
+import ufjf.dcc025.hospital.domain.consulta.EventoConsulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
 import ufjf.dcc025.hospital.domain.documento.DocumentoMedico;
+import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
 import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
@@ -45,6 +51,63 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
         paciente = hospital.buscarPacientePorCpf(paciente.getCpf());
         outroPaciente = hospital.buscarPacientePorCpf(outroPaciente.getCpf());
         consulta = consultaDaAgenda(medico);
+    }
+
+    @Test
+    void preservaAvisosPendentesEReativaObserverNoHorarioGerado() throws IOException {
+        hospital.configurarAgenda(medico, List.of(new DisponibilidadeDiaSemana(
+                DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(16, 0), Duration.ofHours(1))));
+        Consulta horario = medico.getAgenda().getConsultas().stream()
+                .filter(c -> c.getDataHoraInicio().toLocalTime().equals(LocalTime.of(8, 0)))
+                .findFirst().orElseThrow();
+        hospital.agendarConsultaNaAgenda(paciente, medico, horario);
+        hospital.cancelarAgendamento(horario);
+        hospital.agendarConsultaNaAgenda(paciente, medico, horario);
+        horario.registrarFalta();
+        hospital.salvarAlteracoes();
+
+        JsonObject json = lerJson();
+        JsonObject agenda = json.getAsJsonArray("medicos").get(0).getAsJsonObject().getAsJsonObject("agenda");
+        assertTrue(agenda.get("houveAgendamento").getAsBoolean());
+        assertTrue(agenda.get("houveCancelamento").getAsBoolean());
+        assertTrue(agenda.get("houveFalta").getAsBoolean());
+        for (var horarioJson : agenda.getAsJsonArray("consultas")) {
+            assertFalse(horarioJson.getAsJsonObject().has("observadores"));
+        }
+        assertFalse(json.getAsJsonArray("consultas").get(0).getAsJsonObject().has("observadores"));
+
+        HospitalData dados = Persistencia.carregar(arquivo);
+        Medico recarregado = dados.getMedicos().get(0);
+        Consulta falta = dados.getConsultas().get(0);
+        assertSame(recarregado.getAgenda().getConsultas().stream()
+                .filter(c -> c.getStatus() == StatusConsulta.FALTA).findFirst().orElseThrow(), falta);
+        assertEquals(List.of("Há novos agendamentos na sua agenda.",
+                "Atenção: Algumas consultas foram canceladas.",
+                "Aviso: Houve registro de falta de paciente."), recarregado.getAgenda().consumirNotificacoes());
+        assertTrue(recarregado.getAgenda().consumirNotificacoes().isEmpty());
+
+        Consulta livre = recarregado.getAgenda().getConsultas().stream()
+                .filter(c -> c.isDisponivel() && c.getDataHoraInicio().toLocalTime().equals(LocalTime.of(9, 0)))
+                .findFirst().orElseThrow();
+        livre.agendar(dados.getPacientes().get(0));
+
+        assertEquals(List.of("Há novos agendamentos na sua agenda."),
+                recarregado.getAgenda().consumirNotificacoes());
+    }
+
+    @Test
+    void carregamentoSemAvisosPermitePublicarNaConsultaManualPelaFacade() {
+        assertTrue(medico.getAgenda().consumirNotificacoes().isEmpty());
+        List<EventoConsulta> eventos = new ArrayList<>();
+        consulta.adicionarObservador((origem, evento) -> eventos.add(evento));
+
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        assertSame(consulta, hospital.getConsultas().get(0));
+        hospital.cancelarAgendamento(consulta);
+
+        assertEquals(List.of(EventoConsulta.AGENDAMENTO, EventoConsulta.CANCELAMENTO), eventos);
+        assertEquals(List.of("Há novos agendamentos na sua agenda.",
+                "Atenção: Algumas consultas foram canceladas."), medico.getAgenda().consumirNotificacoes());
     }
 
     @Test
