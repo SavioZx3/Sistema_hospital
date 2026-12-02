@@ -52,7 +52,6 @@ class ConsultaObserverTest extends CenarioConsulta {
         assertThrows(DadosInvalidosException.class, () -> consulta.agendar(paciente));
 
         assertTrue(eventos.isEmpty());
-        assertTrue(medico.getAgenda().consumirNotificacoes().isEmpty());
     }
 
     @Test
@@ -61,7 +60,6 @@ class ConsultaObserverTest extends CenarioConsulta {
         ConsultaObserver observador = (origem, evento) -> eventos.add(evento);
         consulta.adicionarObservador(observador);
         consulta.removerObservador(observador);
-        consulta.removerObservador(medico.getAgenda());
 
         consulta.agendar(paciente);
         consulta.cancelarConsulta();
@@ -70,7 +68,6 @@ class ConsultaObserverTest extends CenarioConsulta {
 
         assertEquals(StatusConsulta.FALTA, consulta.getStatus());
         assertTrue(eventos.isEmpty());
-        assertTrue(medico.getAgenda().consumirNotificacoes().isEmpty());
     }
 
     @Test
@@ -86,45 +83,25 @@ class ConsultaObserverTest extends CenarioConsulta {
         assertSame(paciente, consulta.getPaciente());
         assertEquals(StatusConsulta.AGENDADA, consulta.getStatus());
         assertEquals(List.of(EventoConsulta.AGENDAMENTO), eventos);
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
     }
 
     @Test
-    void operacoesDiretasAgregamMensagensEIsolamAgendasMesmoForaDaGrade() {
-        Medico outroMedico = new Medico("Outro médico", "90000000098", "outro@hospital.com",
-                "1234", Especialidade.CARDIOLOGIA);
-        Consulta foraDaGrade = criarConsulta(11);
-        outroMedico.getAgenda().adicionarConsultaManual(foraDaGrade);
-
-        foraDaGrade.agendar(paciente);
-        foraDaGrade.cancelarConsulta();
-        foraDaGrade.agendar(outroPaciente);
-        foraDaGrade.registrarFalta();
-
-        assertTrue(outroMedico.getAgenda().consumirNotificacoes().isEmpty());
-        assertEquals(List.of("Há novos agendamentos na sua agenda.",
-                "Atenção: Algumas consultas foram canceladas.",
-                "Aviso: Houve registro de falta de paciente."), medico.getAgenda().consumirNotificacoes());
-        assertTrue(medico.getAgenda().consumirNotificacoes().isEmpty());
-    }
-
-    @Test
-    void reconstrucaoRepetidaTrocaAgendaSemPublicarEvento() {
+    void reconstrucaoRepetidaTrocaMedicoSemPublicarOuDuplicarEventos() {
         Medico medicoReconstruido = new Medico("Médico reconstruído", medico.getCpf(), "reconstruido@hospital.com",
                 "1234", Especialidade.CARDIOLOGIA);
         List<Medico> medicos = List.of(medicoReconstruido);
         List<Paciente> pacientes = List.of(paciente, outroPaciente);
+        List<EventoConsulta> eventos = new ArrayList<>();
+        consulta.adicionarObservador((origem, evento) -> eventos.add(evento));
         consulta.reconstruirReferencias(medicos, pacientes);
         consulta.reconstruirReferencias(medicos, pacientes);
 
         assertSame(medicoReconstruido, consulta.getMedico());
-        assertTrue(medicoReconstruido.getAgenda().consumirNotificacoes().isEmpty());
+        assertTrue(eventos.isEmpty());
 
         consulta.agendar(paciente);
 
-        assertTrue(medico.getAgenda().consumirNotificacoes().isEmpty());
-        assertEquals(List.of("Há novos agendamentos na sua agenda."),
-                medicoReconstruido.getAgenda().consumirNotificacoes());
+        assertEquals(List.of(EventoConsulta.AGENDAMENTO), eventos);
     }
 
     private record Registro(Consulta origem, EventoConsulta evento, StatusConsulta status, Paciente paciente) {

@@ -93,7 +93,6 @@ class CentralNotificacoesTest extends CenarioConsulta {
 
         assertEquals(List.of(StatusConsulta.AGENDADA), estados);
         assertEquals(List.of(), central.listarNotificacoes(medico.getCpf()));
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
     }
 
     private Notificacao nova(String cpf, LocalDateTime dataHora) {

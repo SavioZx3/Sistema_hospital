@@ -1,11 +1,13 @@
 package ufjf.dcc025.hospital.domain.notificacao;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import ufjf.dcc025.hospital.domain.value.Cpf;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
@@ -66,13 +68,22 @@ public final class CentralNotificacoes {
         return false;
     }
 
+    public int marcarComoLidas(String cpfDestinatario, Collection<UUID> ids) {
+        Set<UUID> selecionados = Set.copyOf(ids);
+        return marcarComoLidas(cpfDestinatario, n -> selecionados.contains(n.getId()));
+    }
+
     public int marcarTodasComoLidas(String cpfDestinatario) {
+        return marcarComoLidas(cpfDestinatario, n -> true);
+    }
+
+    private int marcarComoLidas(String cpfDestinatario, Predicate<Notificacao> selecionar) {
         String cpf = new Cpf(cpfDestinatario).getNumero();
         int alteradas = 0;
         var cursor = notificacoes.listIterator();
         while (cursor.hasNext()) {
             Notificacao atual = cursor.next();
-            if (atual.getCpfDestinatario().equals(cpf) && !atual.isLida()) {
+            if (atual.getCpfDestinatario().equals(cpf) && !atual.isLida() && selecionar.test(atual)) {
                 cursor.set(atual.comoLida());
                 alteradas++;
             }

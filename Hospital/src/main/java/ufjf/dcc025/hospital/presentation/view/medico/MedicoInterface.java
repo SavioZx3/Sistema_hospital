@@ -11,8 +11,9 @@ import java.awt.*;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.presentation.view.BaseView;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
-import java.util.ArrayList;
-import java.util.List;
+import java.io.UncheckedIOException;
+import java.util.stream.Collectors;
+import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
 
 public class MedicoInterface extends BaseView {
 
@@ -35,18 +36,27 @@ public class MedicoInterface extends BaseView {
     }
 
     private void exibirNotificacoesMedico() {
-        List<String> avisos = medico.getAgenda().consumirNotificacoes();
+        String cpf = medico.getCpf();
+        var pendentes = hospital.listarNotificacoesNaoLidas(cpf);
+        if (pendentes.isEmpty()) {
+            return;
+        }
 
-        for (String aviso : avisos) {
-            JOptionPane.showMessageDialog(
-                this,                // componente pai (panel ou frame)
-                aviso,               // mensagem
-                "Notificação",       // título
-                JOptionPane.INFORMATION_MESSAGE
-            );
+        String mensagens = pendentes.stream().map(Notificacao::getMensagem)
+                .collect(Collectors.joining("\n\n"));
+        JTextArea texto = new JTextArea(mensagens, Math.min(pendentes.size() * 3, 12), 48);
+        texto.setEditable(false);
+        texto.setLineWrap(true);
+        texto.setWrapStyleWord(true);
+        texto.setCaretPosition(0);
+        JOptionPane.showMessageDialog(this, new JScrollPane(texto), "Notificações", JOptionPane.INFORMATION_MESSAGE);
+
+        try {
+            hospital.marcarNotificacoesComoLidas(cpf, pendentes.stream().map(Notificacao::getId).toList());
+        } catch (UncheckedIOException e) {
+            mostrarErro(e);
         }
     }
-
 
     // ======================= TOPO =======================
 

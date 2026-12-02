@@ -61,27 +61,14 @@ public class Consulta {
         this.status = StatusConsulta.DISPONIVEL;
         this.medicoCpf = medico.getCpf();
         this.pacienteCpf = null;
-        vincularMedico(medico);
-    }
-
-    private void vincularMedico(Medico novoMedico) {
-        if (medico == novoMedico) {
-            return;
-        }
-        if (medico != null) {
-            removerObservador(medico.getAgenda());
-        }
-        medico = novoMedico;
-        if (!horarioRemovido && medico != null && medico.getAgenda() != null) {
-            adicionarObservador(medico.getAgenda());
-        }
+        this.medico = medico;
     }
 
     public void reconstruirReferencias(List<Medico> medicos, List<Paciente> pacientes) {
         if (medicoCpf != null) {
-            vincularMedico(medicos.stream()
+            this.medico = medicos.stream()
                     .filter(m -> m.getCpf().equals(medicoCpf))
-                    .findFirst().orElse(null));
+                    .findFirst().orElse(null);
         }
         if (isDisponivel()) {
             this.pacienteCpf = null;

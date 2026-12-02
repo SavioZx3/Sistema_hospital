@@ -19,16 +19,11 @@ import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
 
-public class Agenda implements ConsultaObserver {
+public class Agenda {
 
     private transient Medico medico;
     private transient ConsultaObserver observadorConsultas;
     private final List<Consulta> consultas;
-
-    // Flags de Notificação
-    private boolean houveAgendamento;
-    private boolean houveCancelamento;
-    private boolean houveFalta;
 
     public Agenda(Medico medico) {
         if (medico == null) {
@@ -213,51 +208,6 @@ public class Agenda implements ConsultaObserver {
             }
         }
         return true;
-    }
-
-    // ========================== Notificações ======================== //
-    @Override
-    public void atualizar(Consulta consulta, EventoConsulta evento) {
-        switch (evento) {
-            case AGENDAMENTO -> notificarAgendamento();
-            case CANCELAMENTO -> notificarCancelamento();
-            case FALTA -> notificarFalta();
-        }
-    }
-
-    public void notificarAgendamento() {
-        this.houveAgendamento = true;
-    }
-
-    public void notificarCancelamento() {
-        this.houveCancelamento = true;
-    }
-
-    public void notificarFalta() {
-        this.houveFalta = true;
-    }
-
-    public List<String> consumirNotificacoes() {
-        List<String> avisos = new ArrayList<>();
-
-        if (houveAgendamento) {
-            avisos.add("Há novos agendamentos na sua agenda.");
-        }
-
-        if (houveCancelamento) {
-            avisos.add("Atenção: Algumas consultas foram canceladas.");
-        }
-
-        if (houveFalta) {
-            avisos.add("Aviso: Houve registro de falta de paciente.");
-        }
-
-        // Reset das flags após leitura
-        this.houveAgendamento = false;
-        this.houveCancelamento = false;
-        this.houveFalta = false;
-
-        return avisos;
     }
 
     public void setMedico(Medico m) {

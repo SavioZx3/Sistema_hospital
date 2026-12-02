@@ -10,6 +10,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -411,6 +412,14 @@ public class HospitalFacade {
             salvarAlteracoes();
         }
         return alterada;
+    }
+
+    public int marcarNotificacoesComoLidas(String cpfDestinatario, Collection<UUID> ids) {
+        int alteradas = centralNotificacoes.marcarComoLidas(cpfDestinatario, ids);
+        if (alteradas > 0) {
+            salvarAlteracoes();
+        }
+        return alteradas;
     }
 
     public int marcarTodasNotificacoesComoLidas(String cpfDestinatario) {

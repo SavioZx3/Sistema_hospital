@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
+import ufjf.dcc025.hospital.domain.notificacao.TipoNotificacao;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.Paciente;
@@ -216,7 +217,7 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
     void cancelaEPersisteAgendamentoDeMedicoInativo() throws IOException {
         hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
         recarregarMedicoInativoLegado();
-        medico.getAgenda().consumirNotificacoes();
+        hospital.marcarTodasNotificacoesComoLidas(medico.getCpf());
         int gravacoesAntes = hospital.gravacoes;
 
         hospital.cancelarAgendamento(consulta);
@@ -226,7 +227,8 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         assertEquals(List.of(consulta), medico.getAgenda().getConsultas());
         assertTrue(hospital.getConsultas().isEmpty());
         assertTrue(paciente.getHistorico().getConsultas().isEmpty());
-        assertEquals(List.of("Atenção: Algumas consultas foram canceladas."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(List.of(TipoNotificacao.CANCELAMENTO), hospital.listarNotificacoesNaoLidas(medico.getCpf())
+                .stream().map(n -> n.getTipo()).toList());
         assertEquals(gravacoesAntes + 1, hospital.gravacoes);
 
         HospitalFacade recarregado = new HospitalFacade(arquivo);
@@ -281,7 +283,7 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         var registradas = hospital.getConsultas();
         byte[] json = Files.readAllBytes(arquivo);
         int gravacoes = hospital.gravacoes;
-        medicos.forEach(m -> m.getAgenda().consumirNotificacoes());
+        var notificacoes = medicos.stream().map(m -> hospital.listarNotificacoes(m.getCpf())).toList();
 
         T erro = assertThrows(tipo, operacao);
 
@@ -293,7 +295,7 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         assertEquals(agendas, medicos.stream().map(m -> m.getAgenda().getConsultas()).toList());
         assertEquals(historicos, pacientes.stream().map(p -> p.getHistorico().getConsultas()).toList());
         assertEquals(registradas, hospital.getConsultas());
-        medicos.forEach(m -> assertTrue(m.getAgenda().consumirNotificacoes().isEmpty()));
+        assertEquals(notificacoes, medicos.stream().map(m -> hospital.listarNotificacoes(m.getCpf())).toList());
         assertEquals(gravacoes, hospital.gravacoes);
         assertArrayEquals(json, Files.readAllBytes(arquivo));
         return erro;

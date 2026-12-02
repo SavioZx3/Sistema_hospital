@@ -59,7 +59,7 @@ class NotificacoesHospitalTest extends CenarioConsulta {
     }
 
     @Test
-    void coexistemNotificacoesIndividuaisEAvisoLegadoAgregado() {
+    void geraNotificacoesIndividuaisInclusiveParaEventosDoMesmoTipo() {
         Consulta nova = criarConsulta(11);
         medico.getAgenda().adicionarConsultaManual(nova);
         assertEquals(0, hospital.contarNotificacoesNaoLidas(medico.getCpf()));
@@ -71,7 +71,6 @@ class NotificacoesHospitalTest extends CenarioConsulta {
         assertEquals(2, agendamentos.size());
         assertEquals(2, agendamentos.stream().map(Notificacao::getId).distinct().count());
         assertTrue(agendamentos.stream().allMatch(n -> n.getTipo() == TipoNotificacao.AGENDAMENTO));
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
         assertEquals(2, hospital.contarNotificacoesNaoLidas(medico.getCpf()));
 
         hospital.cancelarAgendamento(consulta);
@@ -134,13 +133,42 @@ class NotificacoesHospitalTest extends CenarioConsulta {
         assertEquals(original.getMensagem(), salva.getMensagem());
         assertEquals(original.getDataHora(), salva.getDataHora());
         assertTrue(salva.isLida());
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), dono.getAgenda().consumirNotificacoes());
 
         recarregado.cancelarAgendamento(carregada);
         assertEquals(1, recarregado.marcarTodasNotificacoesComoLidas(dono.getCpf()));
         HospitalFacade reiniciado = new HospitalFacade(arquivo);
         assertEquals(0, reiniciado.contarNotificacoesNaoLidas(dono.getCpf()));
         assertEquals(2, reiniciado.listarNotificacoes(dono.getCpf()).size());
+    }
+
+    @Test
+    void marcaLoteApenasParaOsIdsExibidosEDoDestinatario() {
+        Medico outro = new Medico("Outro médico", "90000000004", "outro@example.com",
+                "1234", Especialidade.CLINICA_GERAL);
+        Consulta horarioDoOutro = criaHorario(outro, 12);
+        outro.getAgenda().adicionarConsultaManual(horarioDoOutro);
+        hospital.cadastrarMedico(outro);
+        hospital.agendarConsultaNaAgenda(paciente, outro, horarioDoOutro);
+        UUID idDoOutro = hospital.listarNotificacoes(outro.getCpf()).get(0).getId();
+
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        hospital.cancelarAgendamento(consulta);
+        var exibidas = hospital.listarNotificacoesNaoLidas(medico.getCpf()).stream()
+                .map(Notificacao::getId).toList();
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        UUID posterior = hospital.listarNotificacoesNaoLidas(medico.getCpf()).stream()
+                .map(Notificacao::getId).filter(id -> !exibidas.contains(id)).findFirst().orElseThrow();
+
+        var ids = List.of(exibidas.get(0), exibidas.get(1), exibidas.get(0), idDoOutro, UUID.randomUUID());
+        assertEquals(2, hospital.marcarNotificacoesComoLidas(medico.getCpf(), ids));
+        assertEquals(0, hospital.marcarNotificacoesComoLidas(medico.getCpf(), ids));
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        assertEquals(List.of(posterior), recarregado.listarNotificacoesNaoLidas(medico.getCpf())
+                .stream().map(Notificacao::getId).toList());
+        assertEquals(List.of(idDoOutro), recarregado.listarNotificacoesNaoLidas(outro.getCpf())
+                .stream().map(Notificacao::getId).toList());
+        assertEquals(3, recarregado.listarNotificacoes(medico.getCpf()).size());
     }
 
     @Test
