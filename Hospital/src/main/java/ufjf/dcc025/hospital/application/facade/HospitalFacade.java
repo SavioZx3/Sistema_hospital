@@ -332,6 +332,9 @@ public class HospitalFacade {
         for (Usuario u : todos) {
             if (u.getEmail().getEmail().equalsIgnoreCase(email.trim())) {
                 if (u.validarSenha(senha)) {
+                    if (u instanceof Medico medico && !medico.isAtivo()) {
+                        throw new DadosInvalidosException("O médico está inativo.");
+                    }
                     return u;
                 }
                 throw new DadosInvalidosException("Senha incorreta.");

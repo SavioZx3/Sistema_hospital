@@ -107,6 +107,35 @@ class HospitalAutenticacaoTest {
         verificaEmailAusente("   ");
     }
 
+    @Test
+    void bloqueiaMedicoDesativadoMesmoAposRecarregarELiberaAposReativar() {
+        Path arquivo = pasta.resolve("hospital.json");
+        String email = medico.getEnderecoEmail();
+        hospital.desativarMedico(medico);
+
+        DadosInvalidosException erro = assertThrows(DadosInvalidosException.class,
+                () -> hospital.autenticar(email, SENHA_MEDICO));
+        assertEquals("O médico está inativo.", erro.getMessage());
+
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        DadosInvalidosException erroAposRecarga = assertThrows(DadosInvalidosException.class,
+                () -> recarregado.autenticar(email, SENHA_MEDICO));
+        assertEquals("O médico está inativo.", erroAposRecarga.getMessage());
+
+        Medico carregado = recarregado.buscarMedicoPorCpf(medico.getCpf());
+        recarregado.ativarMedico(carregado);
+        assertSame(carregado, recarregado.autenticar(email, SENHA_MEDICO));
+    }
+
+    @Test
+    void validaSenhaAntesDeInformarQueOMedicoEstaInativo() {
+        hospital.desativarMedico(medico);
+
+        DadosInvalidosException erro = assertThrows(DadosInvalidosException.class,
+                () -> hospital.autenticar(medico.getEnderecoEmail(), "senha-incorreta"));
+        assertEquals("Senha incorreta.", erro.getMessage());
+    }
+
     private void verificaEmailAusente(String email) {
         DadosInvalidosException erro = assertThrows(DadosInvalidosException.class,
                 () -> hospital.autenticar(email, SENHA_PACIENTE));
