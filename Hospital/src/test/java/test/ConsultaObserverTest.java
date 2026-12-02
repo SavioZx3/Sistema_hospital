@@ -104,6 +104,26 @@ class ConsultaObserverTest extends CenarioConsulta {
         assertEquals(List.of(EventoConsulta.AGENDAMENTO), eventos);
     }
 
+    @Test
+    void permiteRemoverAPropriaInscricaoDuranteAEntrega() {
+        List<EventoConsulta> entregasRemovido = new ArrayList<>();
+        List<EventoConsulta> entregasMantido = new ArrayList<>();
+        consulta.adicionarObservador(new ConsultaObserver() {
+            @Override
+            public void atualizar(Consulta origem, EventoConsulta evento) {
+                entregasRemovido.add(evento);
+                origem.removerObservador(this);
+            }
+        });
+        consulta.adicionarObservador((origem, evento) -> entregasMantido.add(evento));
+
+        consulta.agendar(paciente);
+        consulta.cancelarConsulta();
+
+        assertEquals(List.of(EventoConsulta.AGENDAMENTO), entregasRemovido);
+        assertEquals(List.of(EventoConsulta.AGENDAMENTO, EventoConsulta.CANCELAMENTO), entregasMantido);
+    }
+
     private record Registro(Consulta origem, EventoConsulta evento, StatusConsulta status, Paciente paciente) {
     }
 }

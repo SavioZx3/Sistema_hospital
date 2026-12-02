@@ -379,6 +379,65 @@ class NotificacoesHospitalTest extends CenarioConsulta {
         assertEquals(4, new HospitalFacade(arquivo).listarNotificacoes(cpf).size());
     }
 
+    @Test
+    void preservaMudancaDoMesmoDestinatarioCriadaDuranteAPublicacao() {
+        String cpf = medico.getCpf();
+        List<List<TipoNotificacao>> confirmadas = new ArrayList<>();
+        hospital.adicionarObservadorNotificacoes(cpf, destinatario -> {
+            confirmadas.add(tiposPersistidos(destinatario));
+            if (confirmadas.size() == 1) {
+                consulta.cancelarConsulta();
+            }
+        });
+
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        assertEquals(List.of(List.of(TipoNotificacao.AGENDAMENTO)), confirmadas);
+        assertTrue(consulta.isDisponivel());
+        assertEquals(2, hospital.listarNotificacoes(cpf).size());
+        assertEquals(List.of(TipoNotificacao.AGENDAMENTO), tiposPersistidos(cpf));
+
+        hospital.salvarAlteracoes();
+        assertEquals(2, confirmadas.size());
+        assertEquals(2, confirmadas.get(1).size());
+        assertTrue(confirmadas.get(1).contains(TipoNotificacao.CANCELAMENTO));
+        hospital.salvarAlteracoes();
+        assertEquals(2, confirmadas.size());
+    }
+
+    @Test
+    void publicaNotificacaoCriadaEmGravacaoFalhaApenasAposSalvarNovamente() throws IOException {
+        String cpf = medico.getCpf();
+        List<List<UUID>> publicacoes = new ArrayList<>();
+        hospital.adicionarObservadorNotificacoes(cpf, destinatario -> publicacoes.add(
+                Persistencia.carregar(arquivo).getCentralNotificacoes().listarNotificacoes(destinatario)
+                        .stream().map(Notificacao::getId).toList()));
+
+        Path original = pasta.resolve("original.json");
+        Files.move(arquivo, original);
+        Files.createDirectory(arquivo);
+        assertThrows(UncheckedIOException.class, () -> hospital.agendarConsultaNaAgenda(paciente, medico, consulta));
+        assertTrue(publicacoes.isEmpty());
+        assertTrue(consulta.isAgendada());
+        var notificacao = assertDoesNotThrow(() -> hospital.listarNotificacoes(cpf).get(0));
+        assertEquals(1, hospital.listarNotificacoes(cpf).size());
+        assertTrue(Persistencia.carregar(original).getCentralNotificacoes().listarNotificacoes(cpf).isEmpty());
+
+        Files.delete(arquivo);
+        Files.move(original, arquivo);
+        hospital.salvarAlteracoes();
+        assertEquals(List.of(List.of(notificacao.getId())), publicacoes);
+        var recarregado = new HospitalFacade(arquivo);
+        assertTrue(recarregado.getConsultas().get(0).isAgendada());
+        assertEquals(notificacao.getId(), recarregado.listarNotificacoes(cpf).get(0).getId());
+        hospital.salvarAlteracoes();
+        assertEquals(1, publicacoes.size());
+    }
+
+    private List<TipoNotificacao> tiposPersistidos(String cpf) {
+        return Persistencia.carregar(arquivo).getCentralNotificacoes().listarNotificacoes(cpf)
+                .stream().map(Notificacao::getTipo).toList();
+    }
+
     private JsonObject lerJson() throws IOException {
         return JsonParser.parseString(Files.readString(arquivo)).getAsJsonObject();
     }
