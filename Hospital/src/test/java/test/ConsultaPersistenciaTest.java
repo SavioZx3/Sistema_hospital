@@ -49,9 +49,16 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
 
     @Test
     void agendamentoPelaFacadeNaoEntraNoHistorico() throws IOException {
+        assertTrue(hospital.getConsultas().isEmpty());
+
         hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
 
-        assertSame(consulta, hospital.getConsultas().get(0));
+        assertEquals(StatusConsulta.AGENDADA, consulta.getStatus());
+        assertSame(paciente, consulta.getPaciente());
+        assertEquals(List.of(consulta), medico.getAgenda().getConsultas());
+        assertEquals(List.of(consulta), hospital.getConsultas());
+        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(1, lerJson().getAsJsonArray("consultas").size());
         assertTrue(paciente.getHistorico().getConsultas().isEmpty());
         assertTrue(consultasNoHistorico(lerJson()).isEmpty());
     }

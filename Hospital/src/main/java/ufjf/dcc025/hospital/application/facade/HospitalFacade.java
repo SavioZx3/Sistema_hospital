@@ -210,6 +210,15 @@ public class HospitalFacade {
     }
 
     public void agendarConsultaNaAgenda(Paciente paciente, Medico medico, Consulta consulta) {
+        validarPacienteGerenciado(paciente);
+        validarConsultaGerenciada(consulta);
+        if (medico != consulta.getMedico()) {
+            throw new DadosInvalidosException("A consulta não pertence ao médico informado.");
+        }
+        if (!medico.isAtivo()) {
+            throw new DadosInvalidosException("O médico está inativo.");
+        }
+
         medico.getAgenda().marcarConsulta(consulta, paciente);
 
         if (!dados.getConsultas().contains(consulta)) {
@@ -319,6 +328,15 @@ public class HospitalFacade {
 
     // ========================== CANCELAMENTO ==========================
     public void cancelarAgendamento(Consulta consulta) {
+        validarConsultaGerenciada(consulta);
+        if (!consulta.isAgendada()) {
+            throw new IllegalStateException("Só cancela se estiver agendada.");
+        }
+        validarPacienteGerenciado(consulta.getPaciente());
+        if (!dados.getConsultas().contains(consulta)) {
+            throw new DadosInvalidosException("Agendamento não registrado no hospital.");
+        }
+
         consulta.getMedico().getAgenda().cancelarConsultaNaAgenda(consulta);
         dados.getConsultas().remove(consulta);
 
