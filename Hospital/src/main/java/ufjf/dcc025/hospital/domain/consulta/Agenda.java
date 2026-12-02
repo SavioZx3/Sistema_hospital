@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
@@ -21,12 +22,8 @@ import ufjf.dcc025.hospital.domain.usuario.Paciente;
 public class Agenda {
 
     private transient Medico medico;
+    private transient ConsultaObserver observadorConsultas;
     private final List<Consulta> consultas;
-
-    // Flags de Notificação
-    private boolean houveAgendamento;
-    private boolean houveCancelamento;
-    private boolean houveFalta;
 
     public Agenda(Medico medico) {
         if (medico == null) {
@@ -62,8 +59,37 @@ public class Agenda {
     // ======================== Lógica de Negócio ===================== //
     public void adicionarConsultaManual(Consulta c) {
         if (c != null) {
-            this.consultas.add(c);
+            incluirConsulta(c);
         }
+    }
+
+    /** Vincula a agenda ao observador configurado pelo seu contexto de aplicação. */
+    public void configurarObservadorConsultas(ConsultaObserver observador) {
+        Objects.requireNonNull(observador, "Observador não pode ser nulo.");
+        if (observadorConsultas != null && observadorConsultas != observador) {
+            throw new DadosInvalidosException("Agenda já vinculada a outro contexto do hospital.");
+        }
+        observadorConsultas = observador;
+        consultas.forEach(this::inscreverConsulta);
+    }
+
+    public boolean gerenciaConsulta(Consulta consulta) {
+        return horarioValidoDoMedico(consulta) && consultas.stream().anyMatch(c -> c == consulta);
+    }
+
+    private boolean horarioValidoDoMedico(Consulta consulta) {
+        return consulta != null && consulta.getMedico() == medico && !consulta.isHorarioRemovido();
+    }
+
+    private void inscreverConsulta(Consulta consulta) {
+        if (observadorConsultas != null && horarioValidoDoMedico(consulta)) {
+            consulta.adicionarObservador(observadorConsultas);
+        }
+    }
+
+    private void incluirConsulta(Consulta consulta) {
+        consultas.add(consulta);
+        inscreverConsulta(consulta);
     }
 
     public List<Consulta> listarConsultasDoDia(LocalDate data) {
@@ -91,13 +117,11 @@ public class Agenda {
         }
 
         consulta.agendar(paciente);
-        notificarAgendamento();
     }
 
     public void cancelarConsultaNaAgenda(Consulta consulta) {
         if (consulta != null) {
             consulta.cancelarConsulta();
-            notificarCancelamento();
         }
     }
 
@@ -168,7 +192,7 @@ public class Agenda {
         while (Duration.between(inicio, fim).compareTo(duracao) >= 0) {
             LocalTime termino = inicio.plus(duracao);
             if (isDataDisponivel(data, inicio, termino)) {
-                consultas.add(new Consulta(data, inicio, termino, medico, dataReferencia));
+                incluirConsulta(new Consulta(data, inicio, termino, medico, dataReferencia));
             }
             inicio = termino;
         }
@@ -184,42 +208,6 @@ public class Agenda {
             }
         }
         return true;
-    }
-
-    // ========================== Notificações ======================== //
-    public void notificarAgendamento() {
-        this.houveAgendamento = true;
-    }
-
-    public void notificarCancelamento() {
-        this.houveCancelamento = true;
-    }
-
-    public void notificarFalta() {
-        this.houveFalta = true;
-    }
-
-    public List<String> consumirNotificacoes() {
-        List<String> avisos = new ArrayList<>();
-
-        if (houveAgendamento) {
-            avisos.add("Há novos agendamentos na sua agenda.");
-        }
-
-        if (houveCancelamento) {
-            avisos.add("Atenção: Algumas consultas foram canceladas.");
-        }
-
-        if (houveFalta) {
-            avisos.add("Aviso: Houve registro de falta de paciente.");
-        }
-
-        // Reset das flags após leitura
-        this.houveAgendamento = false;
-        this.houveCancelamento = false;
-        this.houveFalta = false;
-
-        return avisos;
     }
 
     public void setMedico(Medico m) {

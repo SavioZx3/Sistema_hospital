@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
+import ufjf.dcc025.hospital.domain.notificacao.TipoNotificacao;
 import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Especialidade;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
@@ -82,8 +83,8 @@ class CicloAtivacaoMedicoTest {
         hospital.cadastrarMedico(outro);
         hospital.configurarAgenda(outro, GRADE, REFERENCIA);
         List<Consulta> agendaDoOutro = outro.getAgenda().getConsultas();
-        medico.getAgenda().consumirNotificacoes();
-        medico.getAgenda().notificarFalta();
+        var notificacoes = hospital.listarNotificacoes(medico.getCpf());
+        assertTrue(notificacoes.stream().anyMatch(n -> n.getTipo() == TipoNotificacao.FALTA));
         List<Consulta> livres = medico.getAgenda().getConsultas().stream().filter(Consulta::isDisponivel).toList();
         var receita = realizada.getReceita();
         hospital.gravacoes = 0;
@@ -104,7 +105,8 @@ class CicloAtivacaoMedicoTest {
         assertSame(receita, paciente.getReceitas().get(0));
         assertEquals(agendaDoOutro, outro.getAgenda().getConsultas());
         assertEquals(GRADE, outro.getDisponibilidadesProximaSemana(REFERENCIA));
-        assertEquals(List.of("Aviso: Houve registro de falta de paciente."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(notificacoes, hospital.listarNotificacoes(medico.getCpf()));
+        assertTrue(hospital.listarNotificacoes(outro.getCpf()).isEmpty());
         assertEquals(1, hospital.gravacoes);
 
         HospitalFacade recarregado = new HospitalFacade(arquivo);
@@ -236,7 +238,8 @@ class CicloAtivacaoMedicoTest {
         assertEquals(GRADE, medico.getDisponibilidadesProximaSemana(REFERENCIA));
         assertEquals(List.of(impeditiva), hospital.getConsultas());
         assertTrue(paciente.getHistorico().getConsultas().isEmpty());
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(List.of(TipoNotificacao.AGENDAMENTO), hospital.listarNotificacoesNaoLidas(medico.getCpf())
+                .stream().map(n -> n.getTipo()).toList());
         assertEquals(0, hospital.gravacoes);
         assertArrayEquals(antes, Files.readAllBytes(arquivo));
     }

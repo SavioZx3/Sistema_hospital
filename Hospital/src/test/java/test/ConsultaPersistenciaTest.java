@@ -7,15 +7,25 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.domain.consulta.Consulta;
+import ufjf.dcc025.hospital.domain.consulta.EventoConsulta;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
+import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
+import ufjf.dcc025.hospital.domain.notificacao.TipoNotificacao;
 import ufjf.dcc025.hospital.domain.documento.DocumentoMedico;
+import ufjf.dcc025.hospital.domain.usuario.DisponibilidadeDiaSemana;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
 import ufjf.dcc025.hospital.domain.usuario.StatusInternacao;
 import ufjf.dcc025.hospital.domain.usuario.StatusVisita;
@@ -48,6 +58,76 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
     }
 
     @Test
+    void ignoraFlagsLegadasEPreservaNotificacoesEObserverNoHorarioGerado() throws IOException {
+        hospital.configurarAgenda(medico, List.of(new DisponibilidadeDiaSemana(
+                DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(16, 0), Duration.ofHours(1))));
+        Consulta horario = medico.getAgenda().getConsultas().stream()
+                .filter(c -> c.getDataHoraInicio().toLocalTime().equals(LocalTime.of(8, 0)))
+                .findFirst().orElseThrow();
+        hospital.agendarConsultaNaAgenda(paciente, medico, horario);
+        hospital.cancelarAgendamento(horario);
+        hospital.agendarConsultaNaAgenda(paciente, medico, horario);
+        horario.registrarFalta();
+        hospital.salvarAlteracoes();
+
+        var originais = hospital.listarNotificacoes(medico.getCpf());
+        assertEquals(4, originais.size());
+        assertEquals(Set.of(TipoNotificacao.AGENDAMENTO, TipoNotificacao.CANCELAMENTO, TipoNotificacao.FALTA),
+                originais.stream().map(Notificacao::getTipo).collect(Collectors.toSet()));
+        var lida = originais.get(0).getId();
+        assertTrue(hospital.marcarNotificacaoComoLida(medico.getCpf(), lida));
+        JsonObject json = lerJson();
+        JsonObject agenda = json.getAsJsonArray("medicos").get(0).getAsJsonObject().getAsJsonObject("agenda");
+        var flags = List.of("houveAgendamento", "houveCancelamento", "houveFalta");
+        for (String flag : flags) {
+            assertFalse(agenda.has(flag));
+            agenda.addProperty(flag, true);
+        }
+        for (var horarioJson : agenda.getAsJsonArray("consultas")) {
+            assertFalse(horarioJson.getAsJsonObject().has("observadores"));
+        }
+        assertFalse(json.getAsJsonArray("consultas").get(0).getAsJsonObject().has("observadores"));
+        Files.writeString(arquivo, json.toString());
+
+        HospitalFacade carregado = new HospitalFacade(arquivo);
+        Medico recarregado = carregado.buscarMedicoPorCpf(medico.getCpf());
+        Consulta falta = carregado.getConsultas().get(0);
+        assertSame(recarregado.getAgenda().getConsultas().stream()
+                .filter(c -> c.getStatus() == StatusConsulta.FALTA).findFirst().orElseThrow(), falta);
+        assertEquals(originais.stream().map(Notificacao::getId).toList(),
+                carregado.listarNotificacoes(recarregado.getCpf()).stream().map(Notificacao::getId).toList());
+        assertEquals(List.of(lida), carregado.listarNotificacoes(recarregado.getCpf()).stream()
+                .filter(Notificacao::isLida).map(Notificacao::getId).toList());
+
+        Consulta livre = recarregado.getAgenda().getConsultas().stream()
+                .filter(c -> c.isDisponivel() && c.getDataHoraInicio().toLocalTime().equals(LocalTime.of(9, 0)))
+                .findFirst().orElseThrow();
+        carregado.agendarConsultaNaAgenda(carregado.buscarPacientePorCpf(paciente.getCpf()), recarregado, livre);
+
+        assertEquals(4, carregado.contarNotificacoesNaoLidas(recarregado.getCpf()));
+        var agendaGravada = lerJson().getAsJsonArray("medicos").get(0).getAsJsonObject().getAsJsonObject("agenda");
+        for (String flag : flags) {
+            assertFalse(agendaGravada.has(flag));
+        }
+    }
+
+    @Test
+    void carregamentoSemAvisosPermitePublicarNaConsultaManualPelaFacade() {
+        assertTrue(hospital.listarNotificacoes(medico.getCpf()).isEmpty());
+        List<EventoConsulta> eventos = new ArrayList<>();
+        consulta.adicionarObservador((origem, evento) -> eventos.add(evento));
+
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        assertSame(consulta, hospital.getConsultas().get(0));
+        hospital.cancelarAgendamento(consulta);
+
+        assertEquals(List.of(EventoConsulta.AGENDAMENTO, EventoConsulta.CANCELAMENTO), eventos);
+        assertEquals(Set.of(TipoNotificacao.AGENDAMENTO, TipoNotificacao.CANCELAMENTO),
+                hospital.listarNotificacoes(medico.getCpf()).stream()
+                        .map(Notificacao::getTipo).collect(Collectors.toSet()));
+    }
+
+    @Test
     void agendamentoPelaFacadeNaoEntraNoHistorico() throws IOException {
         assertTrue(hospital.getConsultas().isEmpty());
 
@@ -57,7 +137,8 @@ class ConsultaPersistenciaTest extends CenarioConsulta {
         assertSame(paciente, consulta.getPaciente());
         assertEquals(List.of(consulta), medico.getAgenda().getConsultas());
         assertEquals(List.of(consulta), hospital.getConsultas());
-        assertEquals(List.of("Há novos agendamentos na sua agenda."), medico.getAgenda().consumirNotificacoes());
+        assertEquals(List.of(TipoNotificacao.AGENDAMENTO), hospital.listarNotificacoesNaoLidas(medico.getCpf())
+                .stream().map(Notificacao::getTipo).toList());
         assertEquals(1, lerJson().getAsJsonArray("consultas").size());
         assertTrue(paciente.getHistorico().getConsultas().isEmpty());
         assertTrue(consultasNoHistorico(lerJson()).isEmpty());
