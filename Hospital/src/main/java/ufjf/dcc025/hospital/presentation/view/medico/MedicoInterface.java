@@ -11,14 +11,16 @@ import java.awt.*;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 import ufjf.dcc025.hospital.presentation.view.BaseView;
 import ufjf.dcc025.hospital.domain.usuario.Medico;
-import java.io.UncheckedIOException;
-import java.util.stream.Collectors;
-import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
+import ufjf.dcc025.hospital.domain.notificacao.NotificacaoObserver;
+import ufjf.dcc025.hospital.presentation.view.notificacao.NotificacoesView;
 
-public class MedicoInterface extends BaseView {
+public class MedicoInterface extends BaseView implements NotificacaoObserver {
 
     private final Medico medico;
     private AgendaMedicoView agendaView;
+    private final JButton btnNotificacoes = new JButton();
+    private NotificacoesView notificacoesView;
+    private boolean observandoNotificacoes;
 
     public MedicoInterface(HospitalFacade hospital, Medico medico) {
         super(hospital, "Módulo Médico");
@@ -28,34 +30,48 @@ public class MedicoInterface extends BaseView {
 
         add(criarTopoMedico(), BorderLayout.NORTH);
         criarAbas();
-        criarRodape();           
+        criarRodape();
+        hospital.adicionarObservadorNotificacoes(medico.getCpf(), this);
+        observandoNotificacoes = true;
+        atualizarContador();
         setVisible(true);
-
-        exibirNotificacoesMedico();
-
     }
 
-    private void exibirNotificacoesMedico() {
-        String cpf = medico.getCpf();
-        var pendentes = hospital.listarNotificacoesNaoLidas(cpf);
-        if (pendentes.isEmpty()) {
-            return;
+    private void atualizarContador() {
+        if (observandoNotificacoes) {
+            long quantidade = hospital.contarNotificacoesNaoLidas(medico.getCpf());
+            btnNotificacoes.setText("Notificações (" + quantidade + ")");
         }
+    }
 
-        String mensagens = pendentes.stream().map(Notificacao::getMensagem)
-                .collect(Collectors.joining("\n\n"));
-        JTextArea texto = new JTextArea(mensagens, Math.min(pendentes.size() * 3, 12), 48);
-        texto.setEditable(false);
-        texto.setLineWrap(true);
-        texto.setWrapStyleWord(true);
-        texto.setCaretPosition(0);
-        JOptionPane.showMessageDialog(this, new JScrollPane(texto), "Notificações", JOptionPane.INFORMATION_MESSAGE);
-
-        try {
-            hospital.marcarNotificacoesComoLidas(cpf, pendentes.stream().map(Notificacao::getId).toList());
-        } catch (UncheckedIOException e) {
-            mostrarErro(e);
+    @Override
+    public void atualizar(String cpfDestinatario) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            atualizarContador();
+        } else {
+            SwingUtilities.invokeLater(this::atualizarContador);
         }
+    }
+
+    private void abrirNotificacoes() {
+        if (notificacoesView == null || !notificacoesView.isDisplayable()) {
+            notificacoesView = new NotificacoesView(this, hospital, medico.getCpf());
+        }
+        notificacoesView.setVisible(true);
+        notificacoesView.toFront();
+    }
+
+    @Override
+    public void dispose() {
+        if (observandoNotificacoes) {
+            observandoNotificacoes = false;
+            hospital.removerObservadorNotificacoes(medico.getCpf(), this);
+        }
+        if (notificacoesView != null) {
+            notificacoesView.dispose();
+            notificacoesView = null;
+        }
+        super.dispose();
     }
 
     // ======================= TOPO =======================
@@ -82,6 +98,8 @@ public class MedicoInterface extends BaseView {
         acoes.setOpaque(false);
         acoes.add(especialidade);
         acoes.add(btnConfigAgenda);
+        btnNotificacoes.addActionListener(e -> abrirNotificacoes());
+        acoes.add(btnNotificacoes);
 
         topo.add(acoes, BorderLayout.CENTER);
         return topo;

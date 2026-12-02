@@ -291,6 +291,94 @@ class NotificacoesHospitalTest extends CenarioConsulta {
         assertTrue(new HospitalFacade(arquivo).listarNotificacoes(medico.getCpf()).get(0).isLida());
     }
 
+    @Test
+    void publicaFluxoCompletoApenasDepoisDePersistirEComAgrupamentoPorMedico() throws IOException {
+        String cpf = medico.getCpf();
+        List<List<TipoNotificacao>> historicos = new ArrayList<>();
+        hospital.adicionarObservadorNotificacoes(cpf, destinatario -> historicos.add(
+                Persistencia.carregar(arquivo).getCentralNotificacoes().listarNotificacoes(destinatario)
+                        .stream().map(Notificacao::getTipo).toList()));
+
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        assertEquals(List.of(List.of(TipoNotificacao.AGENDAMENTO)), historicos);
+        hospital.cancelarAgendamento(consulta);
+        assertEquals(2, historicos.size());
+        assertTrue(historicos.get(1).contains(TipoNotificacao.CANCELAMENTO));
+
+        Consulta segunda = criarConsulta(11);
+        medico.getAgenda().adicionarConsultaManual(segunda);
+        Medico outro = new Medico("Outro médico", "90000000004", "outro@example.com",
+                "1234", Especialidade.CLINICA_GERAL);
+        Consulta horarioDoOutro = criaHorario(outro, 12);
+        outro.getAgenda().adicionarConsultaManual(horarioDoOutro);
+        hospital.cadastrarMedico(outro);
+        List<String> outrosEventos = new ArrayList<>();
+        hospital.adicionarObservadorNotificacoes(outro.getCpf(), outrosEventos::add);
+        consulta.agendar(paciente);
+        segunda.agendar(paciente);
+        horarioDoOutro.agendar(paciente);
+        assertThrows(IllegalStateException.class, () -> consulta.agendar(paciente));
+        criarConsulta(13).agendar(paciente);
+        assertEquals(2, historicos.size());
+        assertTrue(outrosEventos.isEmpty());
+
+        hospital.registrarFalta(consulta);
+        assertEquals(3, historicos.size());
+        assertEquals(5, historicos.get(2).size());
+        assertTrue(historicos.get(2).contains(TipoNotificacao.FALTA));
+        assertEquals(List.of(outro.getCpf()), outrosEventos);
+        hospital.salvarAlteracoes();
+        assertEquals(3, historicos.size());
+
+        JsonObject json = lerJson();
+        assertFalse(json.has("centralNotificacoes"));
+        assertFalse(json.has("destinatariosPendentes"));
+        assertFalse(json.toString().contains("\"observadores\""));
+        HospitalFacade recarregado = new HospitalFacade(arquivo);
+        List<String> aposReinicio = new ArrayList<>();
+        recarregado.adicionarObservadorNotificacoes(cpf, aposReinicio::add);
+        assertEquals(5, recarregado.listarNotificacoes(cpf).size());
+        recarregado.salvarAlteracoes();
+        assertTrue(aposReinicio.isEmpty());
+    }
+
+    @Test
+    void publicaLeiturasEfetivasERecuperaMudancaPendenteAposFalha() throws IOException {
+        String cpf = medico.getCpf();
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        UUID primeira = hospital.listarNotificacoes(cpf).get(0).getId();
+        List<Long> naoLidasPersistidas = new ArrayList<>();
+        hospital.adicionarObservadorNotificacoes(cpf, d -> naoLidasPersistidas.add(
+                Persistencia.carregar(arquivo).getCentralNotificacoes().contarNaoLidas(d)));
+
+        byte[] dados = Files.readAllBytes(arquivo);
+        Files.delete(arquivo);
+        Files.createDirectory(arquivo);
+        assertThrows(UncheckedIOException.class, () -> hospital.marcarNotificacaoComoLida(cpf, primeira));
+        assertTrue(naoLidasPersistidas.isEmpty());
+        assertEquals(0, hospital.contarNotificacoesNaoLidas(cpf));
+        Files.delete(arquivo);
+        Files.write(arquivo, dados);
+        hospital.salvarAlteracoes();
+        assertEquals(List.of(0L), naoLidasPersistidas);
+        assertFalse(hospital.marcarNotificacaoComoLida(cpf, primeira));
+        assertFalse(hospital.marcarNotificacaoComoLida(cpf, UUID.randomUUID()));
+        assertFalse(hospital.marcarNotificacaoComoLida("90000000004", primeira));
+        assertEquals(0, hospital.marcarTodasNotificacoesComoLidas(cpf));
+        hospital.salvarAlteracoes();
+        assertEquals(List.of(0L), naoLidasPersistidas);
+
+        hospital.cancelarAgendamento(consulta);
+        hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
+        var pendentes = hospital.listarNotificacoesNaoLidas(cpf);
+        assertTrue(hospital.marcarNotificacaoComoLida(cpf, pendentes.get(0).getId()));
+        assertEquals(1, hospital.marcarNotificacoesComoLidas(cpf, List.of(pendentes.get(1).getId())));
+        hospital.registrarFalta(consulta);
+        assertEquals(1, hospital.marcarTodasNotificacoesComoLidas(cpf));
+        assertEquals(List.of(0L, 1L, 2L, 1L, 0L, 1L, 0L), naoLidasPersistidas);
+        assertEquals(4, new HospitalFacade(arquivo).listarNotificacoes(cpf).size());
+    }
+
     private JsonObject lerJson() throws IOException {
         return JsonParser.parseString(Files.readString(arquivo)).getAsJsonObject();
     }

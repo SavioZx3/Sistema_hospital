@@ -9,16 +9,19 @@ package ufjf.dcc025.hospital.app;
 import com.google.gson.JsonParseException;
 import java.io.UncheckedIOException;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import ufjf.dcc025.hospital.presentation.view.LoginInterface;
 import ufjf.dcc025.hospital.application.facade.HospitalFacade;
 
 public class Main {
     public static void main(String[] args) {
-        try {
-            HospitalFacade hospital = new HospitalFacade();
-            new LoginInterface(hospital);
-        } catch (UncheckedIOException | JsonParseException e) {
-            JOptionPane.showMessageDialog(null, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
-        }
+        SwingUtilities.invokeLater(() -> {
+            try {
+                HospitalFacade hospital = new HospitalFacade();
+                new LoginInterface(hospital);
+            } catch (UncheckedIOException | JsonParseException e) {
+                JOptionPane.showMessageDialog(null, e.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+            }
+        });
     }
 }

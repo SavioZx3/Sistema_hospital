@@ -18,6 +18,7 @@ import java.util.UUID;
 import ufjf.dcc025.hospital.application.service.ServicoNotificacao;
 import ufjf.dcc025.hospital.domain.notificacao.CentralNotificacoes;
 import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
+import ufjf.dcc025.hospital.domain.notificacao.NotificacaoObserver;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.exception.UsuarioNaoEncontradoException;
 import ufjf.dcc025.hospital.infrastructure.persistence.HospitalData;
@@ -73,6 +74,7 @@ public class HospitalFacade {
             throw e;
         }
         registrarAtendimentosSalvos();
+        centralNotificacoes.publicarMudancasPersistidas();
     }
 
     private void registrarAtendimentosSalvos() {
@@ -392,6 +394,14 @@ public class HospitalFacade {
             dados.getConsultas().add(consulta);
         }
         salvarAlteracoes();
+    }
+
+    public void adicionarObservadorNotificacoes(String cpfDestinatario, NotificacaoObserver observador) {
+        centralNotificacoes.adicionarObservador(cpfDestinatario, observador);
+    }
+
+    public void removerObservadorNotificacoes(String cpfDestinatario, NotificacaoObserver observador) {
+        centralNotificacoes.removerObservador(cpfDestinatario, observador);
     }
 
     public List<Notificacao> listarNotificacoes(String cpfDestinatario) {

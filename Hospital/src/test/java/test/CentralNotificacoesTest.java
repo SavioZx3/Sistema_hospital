@@ -10,6 +10,7 @@ import ufjf.dcc025.hospital.application.service.ServicoNotificacao;
 import ufjf.dcc025.hospital.domain.consulta.StatusConsulta;
 import ufjf.dcc025.hospital.domain.notificacao.CentralNotificacoes;
 import ufjf.dcc025.hospital.domain.notificacao.Notificacao;
+import ufjf.dcc025.hospital.domain.notificacao.NotificacaoObserver;
 import ufjf.dcc025.hospital.domain.notificacao.TipoNotificacao;
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 
@@ -93,6 +94,59 @@ class CentralNotificacoesTest extends CenarioConsulta {
 
         assertEquals(List.of(StatusConsulta.AGENDADA), estados);
         assertEquals(List.of(), central.listarNotificacoes(medico.getCpf()));
+    }
+
+    @Test
+    void publicaPorCpfNormalizadoSemDuplicarEPermiteRemocaoDuranteEntrega() {
+        var central = new CentralNotificacoes(new ArrayList<>());
+        List<String> eventos = new ArrayList<>();
+        NotificacaoObserver umaVez = new NotificacaoObserver() {
+            @Override
+            public void atualizar(String cpf) {
+                eventos.add("uma vez " + cpf);
+                central.removerObservador(CPF_COM_MASCARA, this);
+            }
+        };
+        NotificacaoObserver outro = cpf -> eventos.add("fixo " + cpf);
+        central.adicionarObservador(CPF, umaVez);
+        central.adicionarObservador(CPF_COM_MASCARA, umaVez);
+        central.adicionarObservador(CPF, outro);
+        central.adicionarObservador(OUTRO_CPF, cpf -> eventos.add("outro " + cpf));
+        central.removerObservador(OUTRO_CPF, outro);
+        central.registrarNotificacao(nova(CPF, DATA));
+        central.registrarNotificacao(nova(CPF, DATA));
+        central.registrarNotificacao(nova(OUTRO_CPF, DATA));
+        central.registrarNotificacao(nova("90000000003", DATA));
+        assertTrue(eventos.isEmpty());
+
+        central.publicarMudancasPersistidas();
+        central.registrarNotificacao(nova(CPF, DATA));
+        central.publicarMudancasPersistidas();
+        central.publicarMudancasPersistidas();
+
+        assertEquals(List.of("uma vez " + CPF, "fixo " + CPF, "outro " + OUTRO_CPF, "fixo " + CPF), eventos);
+    }
+
+    @Test
+    void falhaDoObservadorPreservaOutrasEntregasEAlteracoesDuranteAPublicacao() {
+        var central = new CentralNotificacoes(new ArrayList<>());
+        List<String> eventos = new ArrayList<>();
+        central.adicionarObservador(CPF, cpf -> {
+            central.registrarNotificacao(nova(OUTRO_CPF, DATA));
+            throw new IllegalStateException("Falha simulada");
+        });
+        central.adicionarObservador(CPF, eventos::add);
+        central.adicionarObservador(OUTRO_CPF, eventos::add);
+        central.registrarNotificacao(nova(CPF, DATA));
+
+        assertDoesNotThrow(central::publicarMudancasPersistidas);
+        assertEquals(List.of(CPF), eventos);
+        central.publicarMudancasPersistidas();
+        central.publicarMudancasPersistidas();
+
+        assertEquals(List.of(CPF, OUTRO_CPF), eventos);
+        assertThrows(DadosInvalidosException.class, () -> central.adicionarObservador("inválido", eventos::add));
+        assertThrows(NullPointerException.class, () -> central.removerObservador(CPF, null));
     }
 
     private Notificacao nova(String cpf, LocalDateTime dataHora) {
