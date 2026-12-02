@@ -15,6 +15,7 @@ import java.util.Set;
 
 import ufjf.dcc025.hospital.exception.DadosInvalidosException;
 import ufjf.dcc025.hospital.domain.consulta.Agenda;
+import ufjf.dcc025.hospital.domain.consulta.Consulta;
 
 public class Medico extends Usuario {
 
@@ -52,8 +53,19 @@ public class Medico extends Usuario {
         return ativo;
     }
 
-    public void desativar() {
-        this.ativo = false;
+    public List<Consulta> desativar() {
+        if (!ativo) {
+            return List.of();
+        }
+        if (agenda.getConsultas().stream().anyMatch(c -> c.isAgendada() || c.isEmAndamento())) {
+            throw new DadosInvalidosException(
+                    "Não é possível desativar um médico com consultas agendadas ou em andamento.");
+        }
+
+        List<Consulta> horariosRemovidos = agenda.removerHorariosDisponiveis();
+        disponibilidadeSemanal.clear();
+        ativo = false;
+        return horariosRemovidos;
     }
 
     public void ativar() {
@@ -67,6 +79,9 @@ public class Medico extends Usuario {
 
     public void atualizarDisponibilidadeSemanal(List<DisponibilidadeDiaSemana> novaDisponibilidade,
             LocalDate dataReferencia) {
+        if (!isAtivo()) {
+            throw new DadosInvalidosException("O médico está inativo.");
+        }
         validarDisponibilidadeSemanal(novaDisponibilidade);
         LocalDate proximaVigencia = calcularProximaSegunda(dataReferencia);
 

@@ -1,5 +1,6 @@
 package test;
 
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +38,10 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         dados.getPacientes().addAll(List.of(paciente, outroPaciente));
         Persistencia.salvar(dados, arquivo);
 
+        recarregarHospital();
+    }
+
+    private void recarregarHospital() {
         hospital = new HospitalComContagem(arquivo);
         medico = hospital.buscarMedicoPorCpf(medico.getCpf());
         paciente = hospital.buscarPacientePorCpf(paciente.getCpf());
@@ -82,7 +87,7 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
 
     @Test
     void rejeitaAgendamentoComMedicoInativo() throws IOException {
-        medico.desativar();
+        recarregarMedicoInativoLegado();
 
         rejeitaAgendamento(paciente, medico, consulta);
     }
@@ -210,7 +215,7 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
     @Test
     void cancelaEPersisteAgendamentoDeMedicoInativo() throws IOException {
         hospital.agendarConsultaNaAgenda(paciente, medico, consulta);
-        medico.desativar();
+        recarregarMedicoInativoLegado();
         medico.getAgenda().consumirNotificacoes();
         int gravacoesAntes = hospital.gravacoes;
 
@@ -231,6 +236,14 @@ class IntegridadeAgendamentoTest extends CenarioConsulta {
         assertTrue(horario.isDisponivel());
         assertNull(horario.getPaciente());
         assertTrue(recarregado.getConsultas().isEmpty());
+    }
+
+    private void recarregarMedicoInativoLegado() throws IOException {
+        var json = JsonParser.parseString(Files.readString(arquivo)).getAsJsonObject();
+        json.getAsJsonArray("medicos").get(0).getAsJsonObject().addProperty("ativo", false);
+        Files.writeString(arquivo, json.toString());
+        recarregarHospital();
+        assertFalse(medico.isAtivo());
     }
 
     private DadosInvalidosException rejeitaAgendamento(Paciente candidato, Medico informado, Consulta alvo)

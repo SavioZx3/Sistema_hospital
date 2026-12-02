@@ -101,6 +101,19 @@ public class Agenda {
         }
     }
 
+    public List<Consulta> removerHorariosDisponiveis() {
+        List<Consulta> removidos = new ArrayList<>();
+        consultas.removeIf(consulta -> {
+            if (!consulta.isDisponivel()) {
+                return false;
+            }
+            consulta.invalidarHorario();
+            removidos.add(consulta);
+            return true;
+        });
+        return removidos;
+    }
+
     public void gerarConsultasProximaSemana() {
         gerarConsultasProximaSemana(LocalDate.now());
     }

@@ -191,15 +191,37 @@ public class HospitalFacade {
         }
     }
 
+    public void desativarMedico(Medico medico) {
+        validarMedicoGerenciado(medico);
+        if (!medico.isAtivo()) {
+            return;
+        }
+        dados.getConsultas().removeAll(medico.desativar());
+        salvarAlteracoes();
+    }
+
+    public void ativarMedico(Medico medico) {
+        validarMedicoGerenciado(medico);
+        if (medico.isAtivo()) {
+            return;
+        }
+        medico.ativar();
+        salvarAlteracoes();
+    }
+
+    private void validarMedicoGerenciado(Medico medico) {
+        if (medico == null || !dados.getMedicos().contains(medico)) {
+            throw new DadosInvalidosException("Médico não gerenciado pelo hospital.");
+        }
+    }
+
     // ========================== GESTÃO DE CONSULTAS ==========================
     public void configurarAgenda(Medico medico, List<DisponibilidadeDiaSemana> disponibilidades) {
         configurarAgenda(medico, disponibilidades, LocalDate.now());
     }
 
     void configurarAgenda(Medico medico, List<DisponibilidadeDiaSemana> disponibilidades, LocalDate dataReferencia) {
-        if (medico == null || !dados.getMedicos().contains(medico)) {
-            throw new DadosInvalidosException("Médico não gerenciado pelo hospital.");
-        }
+        validarMedicoGerenciado(medico);
         if (!medico.isAtivo()) {
             throw new DadosInvalidosException("O médico está inativo.");
         }
